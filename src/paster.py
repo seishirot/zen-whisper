@@ -66,6 +66,9 @@ def paste(
     5. クリップボード復元
     """
     saved_text: str | None = None
+    # コピー済みだが貼り付けに失敗した場合、復元すると文字起こし結果が
+    # どこにも残らないため、結果をクリップボードに残して復元しない。
+    keep_transcript_on_clipboard = False
     delay_sec = cfg.paste_delay_ms / 1000.0
 
     try:
@@ -87,6 +90,7 @@ def paste(
 
         # 2. コピー
         pyperclip.copy(text)
+        keep_transcript_on_clipboard = True
         time.sleep(delay_sec)
 
         # 3. ペースト
@@ -102,6 +106,7 @@ def paste(
                     raise RuntimeError("AppleScript によるペーストに失敗しました")
             else:
                 raise
+        keep_transcript_on_clipboard = False
         time.sleep(delay_sec)
 
         if submit_after_paste:
@@ -113,11 +118,18 @@ def paste(
     except Exception as exc:
         logger.exception("ペースト処理中にエラーが発生しました")
         if on_error:
-            on_error(f"ペースト処理中にエラーが発生しました: {exc}")
+            message = f"ペースト処理中にエラーが発生しました: {exc}"
+            if keep_transcript_on_clipboard:
+                message += "。文字起こし結果はクリップボードに残しています"
+            on_error(message)
 
     finally:
-        # 5. 復元
-        if cfg.restore_clipboard and saved_text is not None:
+        # 5. 復元（貼り付けに失敗した場合は文字起こし結果を残す）
+        if (
+            cfg.restore_clipboard
+            and saved_text is not None
+            and not keep_transcript_on_clipboard
+        ):
             time.sleep(delay_sec)
             if _set_clipboard_text(saved_text):
                 logger.debug("クリップボードを復元しました")

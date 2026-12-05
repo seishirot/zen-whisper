@@ -123,3 +123,6 @@ tools/models/
 /tools/*comparison-*.json
 /tools/crispasr-smoke-*.json
 /tools/crispasr-runtime-inventory-*.json
+
+# Recordings preserved after transcription failures
+recovery/

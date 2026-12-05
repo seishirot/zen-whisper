@@ -163,3 +163,47 @@ class TestPasteSubmit:
         )
 
         assert notices == ["ペースト処理中にエラーが発生しました: clipboard unavailable"]
+
+    def test_failed_paste_keeps_transcript_on_clipboard(self, monkeypatch):
+        """貼り付けに失敗したら元のクリップボードへ戻さず、結果を残して伝える。"""
+        events = []
+        paster_module = self._patch_paste_dependencies(monkeypatch, events)
+
+        def fail_hotkey(mod, key):
+            raise RuntimeError("paste blocked")
+
+        monkeypatch.setattr(paster_module.pyautogui, "hotkey", fail_hotkey)
+        notices = []
+
+        paster_module.paste(
+            "hello",
+            OutputConfig(restore_clipboard=True),
+            on_error=notices.append,
+        )
+
+        assert ("copy", "hello") in events
+        assert not any(event[0] == "restore" for event in events)
+        assert len(notices) == 1
+        assert "paste blocked" in notices[0]
+        assert "クリップボードに残しています" in notices[0]
+
+    def test_failed_enter_after_paste_still_restores_clipboard(self, monkeypatch):
+        """貼り付け済みなら Enter 送信の失敗時も従来どおり復元する。"""
+        events = []
+        paster_module = self._patch_paste_dependencies(monkeypatch, events)
+
+        def fail_press(key):
+            raise RuntimeError("enter blocked")
+
+        monkeypatch.setattr(paster_module.pyautogui, "press", fail_press)
+        notices = []
+
+        paster_module.paste(
+            "hello",
+            OutputConfig(restore_clipboard=True),
+            on_error=notices.append,
+            submit_after_paste=True,
+        )
+
+        assert events[-1] == ("restore", "saved")
+        assert notices == ["ペースト処理中にエラーが発生しました: enter blocked"]

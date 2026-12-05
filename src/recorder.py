@@ -259,6 +259,7 @@ def record(
     stop_event: Event,
     on_warning: Callable[[str], None] | None = None,
     on_speech_change: Callable[[bool], None] | None = None,
+    on_error: Callable[[str], None] | None = None,
 ) -> np.ndarray | None:
     """
     録音を実行し、音声データ (float32, 16kHz, mono) を返す。
@@ -271,6 +272,9 @@ def record(
     最小録音長 min_recording_sec 未満の場合は None を返す。
     on_warning が指定されている場合、録音時間が上限の warning_pct% を超えた時にコールバックを呼ぶ。
     on_speech_change が指定されている場合、VADの音声検知状態が変化した時にコールバックを呼ぶ（True=音声開始、False=音声終了）。
+    録音中に入力ストリームがエラーになった場合（マイクが抜けた等）も、それまでに
+    録れた音声は通常どおり後処理して返す。on_error が指定されていれば、失敗した
+    ことと、録れた音声を文字起こしに回すか否かを通知する。
     """
     resolved_device = resolve_input_device(cfg.microphone, cfg.sample_rate)
     if resolved_device.fallback_used:
@@ -390,11 +394,30 @@ def record(
                     break
 
     except Exception:
-        logger.exception("録音中にエラーが発生しました")
-        return None
+        # ここで None を返すと、それまでに話した内容がすべて失われる。
+        # 録れた分は下の通常経路で後処理して返す。
+        logger.exception("録音中にエラーが発生しました。録れた音声は保持します")
+        recording_failed = True
+    else:
+        recording_failed = False
     finally:
         vad_model.reset()
 
+    audio = _finalize_captured_audio(audio_chunks, cfg, last_speech_sample)
+    if recording_failed and on_error is not None:
+        if audio is None:
+            on_error("録音中にエラーが発生し、話した音声を取得できませんでした。ログを確認してください。")
+        else:
+            on_error("録音中にエラーが発生しました。ここまでの音声を文字起こしします。")
+    return audio
+
+
+def _finalize_captured_audio(
+    audio_chunks: list[np.ndarray],
+    cfg: RecordingConfig,
+    last_speech_sample: int | None,
+) -> np.ndarray | None:
+    """録れたチャンクを連結し、無音・短すぎる・小さすぎる録音を除いて返す。"""
     if not audio_chunks:
         return None
 
