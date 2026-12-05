@@ -348,3 +348,109 @@ def test_record_keeps_quiet_onset_before_delayed_vad_detection(monkeypatch) -> N
     assert len(fake_vad.windows) == 3
     assert audio is not None
     np.testing.assert_array_equal(audio, expected_audio)
+
+
+def _patch_fake_stream(monkeypatch, fake_vad, reads):
+    """reads の各要素を順に返し、例外インスタンスなら送出する入力ストリームを差し込む。"""
+
+    class FakeInputStream:
+        def __init__(self, **kwargs) -> None:
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, tb) -> bool:
+            return False
+
+        def read(self, frames: int):
+            item = reads.pop(0)
+            if isinstance(item, BaseException):
+                raise item
+            return item, False
+
+    monkeypatch.setattr(recorder_module, "_get_vad_model", lambda sample_rate: fake_vad)
+    monkeypatch.setattr(
+        recorder_module,
+        "resolve_input_device",
+        lambda mic, sample_rate: ResolvedInputDevice(
+            configured=mic,
+            stream_device=None,
+            actual_index=None,
+            name="Fake microphone",
+            hostapi="Fake API",
+            stream_sample_rate=sample_rate,
+            stream_channels=1,
+        ),
+    )
+    monkeypatch.setattr(recorder_module.sd, "InputStream", FakeInputStream)
+
+
+class _AlwaysSpeechVad:
+    def __init__(self) -> None:
+        self.reset_called = False
+
+    def window_size(self) -> int:
+        return 8000
+
+    def is_speech(self, samples: np.ndarray) -> bool:
+        return True
+
+    def reset(self) -> None:
+        self.reset_called = True
+
+
+def _lenient_recording_config() -> RecordingConfig:
+    return RecordingConfig(
+        sample_rate=16000,
+        vad_silence_threshold_sec=999.0,
+        min_recording_sec=0.0,
+        min_audio_rms=0.0,
+        min_audio_peak=0.0,
+        max_recording_sec=999.0,
+    )
+
+
+def test_record_keeps_captured_speech_when_stream_fails_mid_recording(monkeypatch) -> None:
+    """マイクが抜けるなどで読み取りが失敗しても、それまでの音声を返し失敗を伝える。"""
+    chunks = [
+        np.full((8000, 1), 0.02, dtype=np.float32),
+        np.full((8000, 1), 0.03, dtype=np.float32),
+    ]
+    expected_audio = np.concatenate(chunks)[:, 0]
+    fake_vad = _AlwaysSpeechVad()
+    _patch_fake_stream(
+        monkeypatch,
+        fake_vad,
+        [chunks[0], chunks[1], OSError("device unplugged")],
+    )
+    errors: list[str] = []
+
+    audio = recorder_module.record(
+        _lenient_recording_config(),
+        Event(),
+        on_error=errors.append,
+    )
+
+    assert fake_vad.reset_called
+    assert audio is not None
+    np.testing.assert_array_equal(audio, expected_audio)
+    assert len(errors) == 1
+    assert "録音中にエラー" in errors[0]
+
+
+def test_record_reports_failure_when_stream_fails_before_any_audio(monkeypatch) -> None:
+    """何も録れないまま失敗した場合も、黙って捨てずに失敗を伝える。"""
+    fake_vad = _AlwaysSpeechVad()
+    _patch_fake_stream(monkeypatch, fake_vad, [OSError("device unplugged")])
+    errors: list[str] = []
+
+    audio = recorder_module.record(
+        _lenient_recording_config(),
+        Event(),
+        on_error=errors.append,
+    )
+
+    assert audio is None
+    assert len(errors) == 1
+    assert "録音中にエラー" in errors[0]

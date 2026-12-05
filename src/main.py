@@ -39,6 +39,8 @@ from pathlib import Path
 # src パッケージをインポート可能にする
 _ROOT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_ROOT_DIR))
+# 文字起こしできなかった録音の退避先（*.wav は .gitignore 対象）
+_RECOVERY_DIR = _ROOT_DIR / "recovery"
 
 from src.audio_devices import refresh_input_devices
 from src.config import (
@@ -79,6 +81,7 @@ from src.profiles import (
     save_profile,
 )
 from src.recorder import log_available_devices, preload_vad, record
+from src.recovery import save_recovery_audio
 from src.settings import SettingsSnapshot, SettingsWindow
 from src.sounds import SoundPlayer
 from src.toml_storage import FileFingerprint, StaleFileError
@@ -1378,6 +1381,7 @@ class App:
                 self._stop_event,
                 on_warning=lambda msg: self.tray.notify(msg),
                 on_speech_change=on_speech_change,
+                on_error=lambda msg: self.tray.notify(msg),
             )
             with self._lock:
                 self._is_capturing = False
@@ -1388,8 +1392,8 @@ class App:
                 return
 
             if not self.transcriber.is_ready:
-                logger.warning("モデルがまだロードされていません。スキップします。")
-                self.tray.notify("モデルがロード中です。しばらくお待ちください。")
+                logger.warning("モデルがまだロードされていません。録音を退避保存します。")
+                self._preserve_audio(audio, "モデルがロード中のため文字起こしできませんでした。")
                 return
 
             self._set_state(TrayState.TRANSCRIBING)
@@ -1399,12 +1403,17 @@ class App:
                 if recognition_profile is not None
                 else None
             )
-            text = self.transcriber.transcribe(
-                audio,
-                language=self._language,
-                cfg=self.cfg.recognition,
-                hints=hints,
-            )
+            try:
+                text = self.transcriber.transcribe(
+                    audio,
+                    language=self._language,
+                    cfg=self.cfg.recognition,
+                    hints=hints,
+                )
+            except Exception:
+                logger.exception("文字起こしに失敗しました。録音を退避保存します。")
+                self._preserve_audio(audio, "文字起こしに失敗しました。")
+                return
 
             if not text:
                 logger.info("認識結果が空です。スキップします。")
@@ -1447,6 +1456,21 @@ class App:
                 self._is_recording = False
                 self._is_capturing = False
                 self._submit_after_paste = False
+
+    def _preserve_audio(self, audio, reason: str) -> None:
+        """文字起こしできなかった録音を保存し、保存先をユーザーに伝える。"""
+        try:
+            path = save_recovery_audio(
+                audio,
+                self.cfg.recording.sample_rate,
+                _RECOVERY_DIR,
+            )
+        except Exception:
+            logger.exception("録音の退避保存に失敗しました")
+            self.tray.notify(f"{reason}録音の保存にも失敗しました。ログを確認してください。")
+            return
+        logger.info("録音を退避保存しました: %s", path)
+        self.tray.notify(f"{reason}録音を保存しました: {path}")
 
     # ── 終了 ──────────────────────────────────────────
 

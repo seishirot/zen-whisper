@@ -1466,3 +1466,109 @@ def test_language_controls_preserve_model_language_contract(monkeypatch, via_hot
     if not accepted:
         app.tray.set_language.assert_not_called()
         assert "言語" in app.tray.notices[-1]
+
+
+class _NotifyingTray:
+    def __init__(self) -> None:
+        self.notices: list[str] = []
+
+    def notify(self, message: str) -> None:
+        self.notices.append(message)
+
+
+def _make_pipeline_app(transcriber) -> App:
+    app = App.__new__(App)
+    app.cfg = AppConfig()
+    app.profiles = {}
+    app.postprocessors = {}
+    app._lock = threading.Lock()
+    _init_enhancement_state(app)
+    app._stop_event = threading.Event()
+    app._is_recording = True
+    app._is_capturing = True
+    app._submit_after_paste = False
+    app._language = "ja"
+    app.tray = _NotifyingTray()
+    app.sound = SimpleNamespace(play_start=lambda: None, play_stop=lambda: None)
+    app._set_state = lambda state: None
+    app.transcriber = transcriber
+    return app
+
+
+def _read_wav(path):
+    import wave
+
+    import numpy as np
+
+    with wave.open(str(path), "rb") as wav:
+        assert wav.getnchannels() == 1
+        assert wav.getsampwidth() == 2
+        rate = wav.getframerate()
+        frames = wav.readframes(wav.getnframes())
+    return rate, np.frombuffer(frames, dtype="<i2")
+
+
+def test_pipeline_saves_audio_when_transcription_fails(monkeypatch, tmp_path) -> None:
+    """文字起こしが例外で失敗しても録音を退避保存し、保存先を通知する。"""
+    import numpy as np
+
+    class _FailingTranscriber:
+        is_ready = True
+
+        def transcribe(self, *args, **kwargs):
+            raise RuntimeError("asr crashed")
+
+    audio = np.array([0.0, 0.5, -0.5, 0.25], dtype=np.float32)
+    pasted = []
+    app = _make_pipeline_app(_FailingTranscriber())
+    monkeypatch.setattr(main_module, "_RECOVERY_DIR", tmp_path)
+    monkeypatch.setattr(main_module, "record", lambda *args, **kwargs: audio)
+    monkeypatch.setattr(main_module, "paste", lambda *args, **kwargs: pasted.append(args))
+
+    app._pipeline()
+
+    saved = sorted(tmp_path.glob("*.wav"))
+    assert len(saved) == 1
+    rate, samples = _read_wav(saved[0])
+    assert rate == app.cfg.recording.sample_rate
+    assert len(samples) == len(audio)
+    assert samples[1] > 0 > samples[2]
+    assert pasted == []
+    assert len(app.tray.notices) == 1
+    assert str(saved[0]) in app.tray.notices[0]
+    assert app._is_recording is False
+
+
+def test_pipeline_saves_audio_when_model_is_not_ready(monkeypatch, tmp_path) -> None:
+    """録音後にモデルが未準備でも、話した音声を捨てずに保存先を通知する。"""
+    import numpy as np
+
+    class _NotReadyTranscriber:
+        is_ready = False
+
+    audio = np.zeros(1600, dtype=np.float32)
+    app = _make_pipeline_app(_NotReadyTranscriber())
+    monkeypatch.setattr(main_module, "_RECOVERY_DIR", tmp_path)
+    monkeypatch.setattr(main_module, "record", lambda *args, **kwargs: audio)
+
+    app._pipeline()
+
+    saved = sorted(tmp_path.glob("*.wav"))
+    assert len(saved) == 1
+    assert len(app.tray.notices) == 1
+    assert str(saved[0]) in app.tray.notices[0]
+
+
+def test_pipeline_passes_recording_errors_to_tray(monkeypatch) -> None:
+    """録音中のエラー通知がトレイに届くよう record に on_error を渡す。"""
+    app = _make_pipeline_app(_ReadyTranscriber())
+
+    def fake_record(cfg, stop_event, **kwargs):
+        kwargs["on_error"]("録音中にエラーが発生しました")
+        return None
+
+    monkeypatch.setattr(main_module, "record", fake_record)
+
+    app._pipeline()
+
+    assert app.tray.notices == ["録音中にエラーが発生しました"]
