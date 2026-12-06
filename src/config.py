@@ -123,6 +123,12 @@ class RecordingConfig:
     min_audio_peak: float = 0.01
     max_recording_sec: float = 300.0
     max_recording_warning_pct: int = 80
+    # 小声補正: ASR に渡す前にピークを約 -3 dBFS まで持ち上げる（上限 normalize_max_gain_db）
+    normalize_audio: bool = False
+    normalize_max_gain_db: float = 20.0
+    # 入力レベルが低い録音（ピークが low_level_warning_dbfs 未満）を、起動ごとに一度だけ通知する
+    low_level_warning: bool = True
+    low_level_warning_dbfs: float = -26.0
 
 
 @dataclass
@@ -200,6 +206,16 @@ class AppConfig:
             or self.recording.min_audio_peak < 0
         ):
             warnings.append("min_audio_peak は 0 以上である必要があります")
+        if (
+            not is_number(self.recording.normalize_max_gain_db)
+            or not 0 <= self.recording.normalize_max_gain_db <= 40
+        ):
+            warnings.append("normalize_max_gain_db は 0〜40 である必要があります")
+        if (
+            not is_number(self.recording.low_level_warning_dbfs)
+            or not -60 <= self.recording.low_level_warning_dbfs <= 0
+        ):
+            warnings.append("low_level_warning_dbfs は -60〜0 である必要があります")
         if (
             not is_number(self.recording.vad_silence_threshold_sec)
             or self.recording.vad_silence_threshold_sec < 0

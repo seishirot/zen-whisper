@@ -241,6 +241,7 @@ class App:
         self._exit_event = threading.Event()
         self._lock = threading.Lock()
         self._shutdown = False
+        self._low_level_warned = False
 
         logger.info("zen-whisper を起動します")
         log_available_devices(self.cfg.recording.sample_rate)
@@ -1363,6 +1364,17 @@ class App:
         t = threading.Thread(target=self._pipeline, daemon=True)
         t.start()
 
+    def _on_low_input_level(self, peak_dbfs: float) -> None:
+        """入力レベルが低い録音を、起動ごとに一度だけ通知する。"""
+        if not self.cfg.recording.low_level_warning or self._low_level_warned:
+            return
+        self._low_level_warned = True
+        logger.info("入力レベルが低めです: peak=%.1f dBFS", peak_dbfs)
+        self.tray.notify(
+            f"マイク入力が小さめです（ピーク {peak_dbfs:.0f} dBFS）。"
+            "インターフェースのゲインを上げると認識が安定します。"
+        )
+
     def _pipeline(self) -> None:
         """録音 → 文字起こし → ペースト の一連の処理。"""
         self._set_state(TrayState.RECORDING)
@@ -1382,6 +1394,8 @@ class App:
                 on_warning=lambda msg: self.tray.notify(msg),
                 on_speech_change=on_speech_change,
                 on_error=lambda msg: self.tray.notify(msg),
+                on_level=self.overlay.push_level,
+                on_low_level=self._on_low_input_level,
             )
             with self._lock:
                 self._is_capturing = False

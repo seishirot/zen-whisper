@@ -170,7 +170,7 @@ sdpa、19.6秒の合成音声でのnative `-hf`参考実測
 |---|---|
 | `[hotkey]` | `toggle`（文字列 or リスト）、`submit_toggle`（停止時に貼り付け後 Enter）、`switch_lang` |
 | `[recognition]` | `engine` (`whisper`/`reazon-k2`/`haas-ja`/`qwen3-asr`/`crispasr`), `language`, `model_size`, `device` (`cuda`/`cpu`/`mlx`), `cpu_threads`, Reazon/Qwen設定 |
-| `[recording]` | `microphone`, `vad_silence_threshold_sec`, `max_recording_sec` |
+| `[recording]` | `microphone`, `vad_silence_threshold_sec`, `max_recording_sec`, `normalize_audio`（小声補正・既定オフ）, `low_level_warning` / `low_level_warning_dbfs`（既定 -26） |
 | `[output]` | `restore_clipboard`, `paste_delay_ms` |
 | `[enhancement]` | `profile`（`profiles/*.toml` のID）、`postprocessor`（`off`/`dictionary`/プリセットID） |
 | `[feedback]` | `sound_enabled`, `sound_type` (`tone`/`custom`), `volume` |

@@ -361,6 +361,8 @@ def test_pipeline_rechecks_remote_selection_after_transcription(monkeypatch) -> 
     )()
     app._set_state = lambda state: None
     app._on_save_config = lambda: True
+    app.overlay = SimpleNamespace(push_level=lambda rms, peak: None)
+    app._low_level_warned = False
 
     class _SwitchingTranscriber:
         is_ready = True
@@ -1490,6 +1492,8 @@ def _make_pipeline_app(transcriber) -> App:
     app._language = "ja"
     app.tray = _NotifyingTray()
     app.sound = SimpleNamespace(play_start=lambda: None, play_stop=lambda: None)
+    app.overlay = SimpleNamespace(push_level=lambda rms, peak: None)
+    app._low_level_warned = False
     app._set_state = lambda state: None
     app.transcriber = transcriber
     return app

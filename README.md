@@ -13,7 +13,7 @@ Local-first voice-to-text input tool. Toggle recording with a hotkey, transcribe
 - **Optional CLI cleanup** — generic shell-free presets, including Codex, Claude Code, and Kiro CLI (remote) plus Ollama (loopback local)
 - **Tray / menu bar** — runs in the background with a Windows tray icon or macOS menu bar item showing recording state
 - **Microphone selection** — pick the recording input from the Windows tray or macOS menu bar, including virtual mics like NVIDIA Broadcast
-- **Floating overlay** — Windows/Python draggable microphone widget with real-time VAD visual feedback
+- **Floating overlay** — compact Windows/Python widget with a live input level meter while recording (click to record, drag to move, right-click to hide)
 - **Multi-language** — switch transcription language on the fly from the Windows tray or macOS menu bar
 - **Python CLI sound feedback** — configurable start/stop tones or custom sound files
 
@@ -285,7 +285,7 @@ backend.
 |---|---|
 | `[hotkey]` | `toggle` — recording hotkey (string or list), `submit_toggle` — stop, paste, then press Enter, `switch_lang` — language switch hotkey |
 | `[recognition]` | `engine` (`whisper`/`reazon-k2`/`haas-ja`/`qwen3-asr`), `language`, `model_size`, `compute_type`, `device` (`cuda`/`cpu`/`mlx`) |
-| `[recording]` | `microphone`, `vad_silence_threshold_sec`, `min_audio_rms`, `min_audio_peak`, `max_recording_sec` |
+| `[recording]` | `microphone`, `vad_silence_threshold_sec`, `min_audio_rms`, `min_audio_peak`, `max_recording_sec`, `normalize_audio`, `normalize_max_gain_db`, `low_level_warning`, `low_level_warning_dbfs` |
 | `[output]` | `restore_clipboard`, `paste_delay_ms` |
 | `[enhancement]` | `profile` (a filename from `profiles/`), `postprocessor` (`off`/`dictionary`/preset ID) |
 | `[feedback]` | `sound_enabled`, `sound_type` (`tone`/`custom`), `volume` |
@@ -624,6 +624,25 @@ service.
   quiet speech before the recording VAD detects it. Trailing silence is trimmed,
   and recordings without detected speech are discarded. Faster-whisper's
   additional VAD filter is disabled to preserve these onsets.
+
+### Input level and quiet speech
+
+- While recording, the Windows/Python overlay shows a level meter: grey bars
+  are silence, green bars are voice, red bars are clipping. If it stays grey
+  while you speak, raise the gain.
+- Set the gain on the audio interface or microphone for the voice you actually
+  dictate with. For quiet speech, aim for peaks around -16 to -6 dBFS; the
+  `peak` value in the recording completion log shows what you got. Raising the
+  analog gain improves the signal-to-noise ratio, while a software boost
+  amplifies the noise too.
+- When a recording's peak is below `low_level_warning_dbfs` (default -26), a
+  tray notice suggests raising the gain, at most once per launch.
+- `normalize_audio = true` boosts quiet recordings before recognition, by at
+  most `normalize_max_gain_db`. Treat it as a fallback when the hardware gain
+  cannot be raised further.
+- Noise suppression such as NVIDIA Broadcast helps in noisy rooms but can treat
+  very quiet speech as noise. Compare it with the direct input if quiet speech
+  goes missing.
 
 ### Hotkey format
 

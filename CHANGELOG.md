@@ -9,6 +9,37 @@ The version is `[project].version` in `pyproject.toml`; releases are tagged
 
 ## [Unreleased]
 
+### Added
+
+- Live input level meter in the Windows/Python recording overlay. While
+  recording it scrolls a waveform of the last second: grey for silence, green
+  for voice, red for clipping.
+- Optional quiet-speech boost (`[recording] normalize_audio`, off by default):
+  raises the recording toward a -3 dBFS peak before recognition, by at most
+  `normalize_max_gain_db` (20 dB).
+- A tray notice, at most once per launch, when a recording's peak stays below
+  `[recording] low_level_warning_dbfs` (-26 dBFS), suggesting more input gain.
+  It can be turned off with `low_level_warning`. All three settings are in the
+  settings window's recording tab.
+- Haas-ja CPU engine in the macOS native app.
+
+### Changed
+
+- The Windows/Python overlay is a compact 110×32 widget without a title bar.
+  Click it to start or stop recording, drag it to move it, and right-click it
+  to hide it. The microphone icon and the state text are shown while idle or
+  processing, with animated dots while transcribing or proofreading.
+
+### Fixed
+
+- Audio captured before a recording stream error is kept and transcribed, and
+  a recording whose transcription fails, or whose model is not ready yet, is
+  saved under `recovery/` instead of being dropped. When pasting fails, the
+  transcript stays on the clipboard.
+- The overlay moves back on screen when it is shown after a monitor change.
+- macOS: recording no longer switches a Bluetooth headset into call mode, and
+  enabling Launch at Login works on macOS 26.
+
 ## [1.1.0] - 2026-11-08
 
 ### Added

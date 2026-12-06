@@ -8,6 +8,7 @@ from pathlib import Path
 from threading import Event
 
 import numpy as np
+import pytest
 
 import src.recorder as recorder_module
 from src.audio_devices import ResolvedInputDevice
@@ -454,3 +455,200 @@ def test_record_reports_failure_when_stream_fails_before_any_audio(monkeypatch) 
     assert audio is None
     assert len(errors) == 1
     assert "録音中にエラー" in errors[0]
+
+
+def _run_fake_recording(monkeypatch, chunks, cfg, **callbacks):
+    class FakeVad:
+        def window_size(self) -> int:
+            return len(chunks[0])
+
+        def is_speech(self, samples: np.ndarray) -> bool:
+            return True
+
+        def reset(self) -> None:
+            pass
+
+    stop_event = Event()
+    pending = list(chunks)
+
+    class FakeInputStream:
+        def __init__(self, **kwargs) -> None:
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, tb) -> bool:
+            return False
+
+        def read(self, frames: int):
+            chunk = pending.pop(0)
+            if not pending:
+                stop_event.set()
+            return chunk, False
+
+    monkeypatch.setattr(recorder_module, "_get_vad_model", lambda sample_rate: FakeVad())
+    monkeypatch.setattr(
+        recorder_module,
+        "resolve_input_device",
+        lambda mic, sample_rate: ResolvedInputDevice(
+            configured=mic,
+            stream_device=None,
+            actual_index=None,
+            name="Fake microphone",
+            hostapi="Fake API",
+            stream_sample_rate=sample_rate,
+            stream_channels=1,
+        ),
+    )
+    monkeypatch.setattr(recorder_module.sd, "InputStream", FakeInputStream)
+    return recorder_module.record(cfg, stop_event, **callbacks)
+
+
+def _level_test_config(**overrides) -> RecordingConfig:
+    values = dict(
+        sample_rate=16000,
+        vad_silence_threshold_sec=999.0,
+        min_recording_sec=0.0,
+        min_audio_rms=0.0,
+        min_audio_peak=0.0,
+        max_recording_sec=999.0,
+    )
+    values.update(overrides)
+    return RecordingConfig(**values)
+
+
+def test_record_reports_level_per_block(monkeypatch) -> None:
+    chunks = [
+        np.full((512, 1), 0.01, dtype=np.float32),
+        np.full((512, 1), 0.2, dtype=np.float32),
+    ]
+    levels: list[tuple[float, float]] = []
+
+    _run_fake_recording(
+        monkeypatch,
+        chunks,
+        _level_test_config(),
+        on_level=lambda rms, peak: levels.append((rms, peak)),
+    )
+
+    assert len(levels) == 2
+    assert levels[0] == pytest.approx((0.01, 0.01), rel=1e-5)
+    assert levels[1] == pytest.approx((0.2, 0.2), rel=1e-5)
+
+
+def test_record_survives_failing_level_callback(monkeypatch) -> None:
+    def broken(rms: float, peak: float) -> None:
+        raise RuntimeError("overlay gone")
+
+    audio = _run_fake_recording(
+        monkeypatch,
+        [np.full((512, 1), 0.2, dtype=np.float32)],
+        _level_test_config(),
+        on_level=broken,
+    )
+
+    assert audio is not None
+
+
+def test_record_reports_low_input_level(monkeypatch) -> None:
+    reported: list[float] = []
+
+    _run_fake_recording(
+        monkeypatch,
+        [np.full((512, 1), 0.03, dtype=np.float32)],  # 約 -30 dBFS
+        _level_test_config(),
+        on_low_level=reported.append,
+    )
+
+    assert reported == [pytest.approx(-30.46, abs=0.01)]
+
+
+def test_record_does_not_report_level_above_default_threshold(monkeypatch) -> None:
+    reported: list[float] = []
+
+    _run_fake_recording(
+        monkeypatch,
+        [np.full((512, 1), 0.08, dtype=np.float32)],  # 約 -22 dBFS（距離や短い発話の揺れ）
+        _level_test_config(),
+        on_low_level=reported.append,
+    )
+
+    assert reported == []
+
+
+def test_record_uses_configured_low_level_threshold(monkeypatch) -> None:
+    reported: list[float] = []
+
+    _run_fake_recording(
+        monkeypatch,
+        [np.full((512, 1), 0.08, dtype=np.float32)],
+        _level_test_config(low_level_warning_dbfs=-20.0),
+        on_low_level=reported.append,
+    )
+
+    assert reported == [pytest.approx(-21.94, abs=0.01)]
+
+
+@pytest.mark.parametrize("value", ["-20", float("nan"), 5.0, True])
+def test_invalid_low_level_threshold_falls_back_to_default(value) -> None:
+    cfg = _level_test_config(low_level_warning_dbfs=value)
+    assert recorder_module._low_level_threshold(cfg) == recorder_module.LOW_LEVEL_PEAK_DBFS
+
+
+def test_record_does_not_report_adequate_level(monkeypatch) -> None:
+    reported: list[float] = []
+
+    _run_fake_recording(
+        monkeypatch,
+        [np.full((512, 1), 0.3, dtype=np.float32)],
+        _level_test_config(),
+        on_low_level=reported.append,
+    )
+
+    assert reported == []
+
+
+def test_record_normalizes_quiet_audio_when_enabled(monkeypatch) -> None:
+    audio = _run_fake_recording(
+        monkeypatch,
+        [np.full((512, 1), 0.05, dtype=np.float32)],
+        _level_test_config(normalize_audio=True, normalize_max_gain_db=40.0),
+    )
+
+    assert audio is not None
+    target = 10 ** (-3.0 / 20)
+    assert float(np.max(np.abs(audio))) == pytest.approx(target, rel=1e-4)
+
+
+def test_record_leaves_audio_untouched_when_normalize_disabled(monkeypatch) -> None:
+    audio = _run_fake_recording(
+        monkeypatch,
+        [np.full((512, 1), 0.05, dtype=np.float32)],
+        _level_test_config(),
+    )
+
+    assert audio is not None
+    assert float(np.max(np.abs(audio))) == pytest.approx(0.05, rel=1e-6)
+
+
+@pytest.mark.parametrize(
+    ("peak", "max_gain_db", "expected"),
+    [
+        (0.05, 40.0, -3.0 - 20 * np.log10(0.05)),  # 必要量だけ持ち上げる
+        (0.001, 20.0, 20.0),  # 上限で頭打ち
+        (0.9, 20.0, 0.0),  # すでに目標以上なら減衰しない
+        (0.0, 20.0, 0.0),  # 無音
+        (0.05, 0.0, 0.0),  # 補正無効
+    ],
+)
+def test_normalization_gain_db(peak, max_gain_db, expected) -> None:
+    assert recorder_module._normalization_gain_db(peak, max_gain_db) == pytest.approx(expected)
+
+
+def test_normalize_for_asr_skips_loud_audio() -> None:
+    audio = np.array([0.01, -0.01, 0.8], dtype=np.float32)
+    # ピーク 0.8 (約 -2 dBFS) は目標以上なので補正しない
+    out, gain = recorder_module._normalize_for_asr(audio, 20.0)
+    assert gain == 0.0
+    np.testing.assert_array_equal(out, audio)

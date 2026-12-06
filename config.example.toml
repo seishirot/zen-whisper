@@ -97,6 +97,14 @@ min_audio_peak = 0.01
 # Maximum recording duration (seconds)
 max_recording_sec = 300.0
 max_recording_warning_pct = 80
+# Quiet-speech boost: raise the ASR input peak toward -3 dBFS before recognition,
+# by at most normalize_max_gain_db. Raising the interface's analog gain is better;
+# this is a fallback for voices too quiet for the hardware setting.
+normalize_audio = false
+normalize_max_gain_db = 20.0
+# Notify once per launch when a recording's peak is below low_level_warning_dbfs
+low_level_warning = true
+low_level_warning_dbfs = -26.0
 
 [output]
 # Restore clipboard contents after pasting

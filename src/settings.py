@@ -297,6 +297,26 @@ CONFIG_FORM_FIELDS: dict[str, tuple[str, str, str]] = {
         "max_recording_warning_pct",
         "最大時間の警告",
     ),
+    "recording.normalize_audio": (
+        "recording",
+        "normalize_audio",
+        "小声補正",
+    ),
+    "recording.normalize_max_gain_db": (
+        "recording",
+        "normalize_max_gain_db",
+        "小声補正の上限",
+    ),
+    "recording.low_level_warning": (
+        "recording",
+        "low_level_warning",
+        "入力レベル低下の通知",
+    ),
+    "recording.low_level_warning_dbfs": (
+        "recording",
+        "low_level_warning_dbfs",
+        "通知するピーク",
+    ),
     "enhancement.profile_label": (
         "enhancement",
         "profile",
@@ -1272,11 +1292,35 @@ class SettingsWindow:
             "最大時間の警告 (%)",
             "recording.max_recording_warning_pct",
         )
+        ttk.Checkbutton(
+            recording,
+            text="小声補正（認識前に音量を持ち上げる）",
+            variable=self._new_bool_var("recording.normalize_audio"),
+        ).grid(row=8, column=0, columnspan=3, sticky="w", pady=4)
+        self._entry_row(
+            recording,
+            9,
+            "小声補正の上限 (dB)",
+            "recording.normalize_max_gain_db",
+            help_text="0〜40",
+        )
+        ttk.Checkbutton(
+            recording,
+            text="入力レベルが低いとき通知する（起動ごとに1回）",
+            variable=self._new_bool_var("recording.low_level_warning"),
+        ).grid(row=10, column=0, columnspan=3, sticky="w", pady=4)
+        self._entry_row(
+            recording,
+            11,
+            "通知するピーク (dBFS)",
+            "recording.low_level_warning_dbfs",
+            help_text="これ未満で通知（-60〜0、既定 -26）",
+        )
         ttk.Label(
             recording,
             text="空欄ではなく、現在有効なconfig.tomlの値を表示しています。",
             foreground="#666666",
-        ).grid(row=8, column=0, columnspan=3, sticky="w", pady=(8, 0))
+        ).grid(row=12, column=0, columnspan=3, sticky="w", pady=(8, 0))
 
     def _build_advanced_tab(self, notebook: ttk.Notebook) -> None:
         tab = self._add_scrollable_tab(notebook, "詳細")
@@ -2315,6 +2359,16 @@ class SettingsWindow:
             "recording.max_recording_warning_pct": str(
                 cfg.recording.max_recording_warning_pct
             ),
+            "recording.normalize_audio": cfg.recording.normalize_audio is True,
+            "recording.normalize_max_gain_db": str(
+                cfg.recording.normalize_max_gain_db
+            ),
+            "recording.low_level_warning": (
+                cfg.recording.low_level_warning is True
+            ),
+            "recording.low_level_warning_dbfs": str(
+                cfg.recording.low_level_warning_dbfs
+            ),
         }
         for key, value in values.items():
             variable = self._vars.get(key)
@@ -2652,6 +2706,20 @@ class SettingsWindow:
         cfg.recording.max_recording_warning_pct = self._int_value(
             "recording.max_recording_warning_pct",
             "最大時間の警告",
+        )
+        cfg.recording.normalize_audio = bool(
+            self._vars["recording.normalize_audio"].get()
+        )
+        cfg.recording.normalize_max_gain_db = self._float_value(
+            "recording.normalize_max_gain_db",
+            "小声補正の上限",
+        )
+        cfg.recording.low_level_warning = bool(
+            self._vars["recording.low_level_warning"].get()
+        )
+        cfg.recording.low_level_warning_dbfs = self._float_value(
+            "recording.low_level_warning_dbfs",
+            "通知するピーク",
         )
 
         profile_label = str(

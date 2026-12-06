@@ -29,6 +29,13 @@ _VAD_MIN_SILENCE_DURATION_SEC = 0.5
 _VAD_MIN_SPEECH_DURATION_SEC = 0.25
 _TRAILING_SILENCE_PAD_SEC = 0.5
 
+# 入力レベル: ゲイン適正時のピークは概ね -17〜-12 dBFS。短い発話や距離による揺れでは
+# 鳴らさず、ゲイン不足が明らかな録音（調整前の平均ピーク相当）だけを通知する。
+# 設定 low_level_warning_dbfs が不正なときの既定値。
+LOW_LEVEL_PEAK_DBFS = -26.0
+# 小声補正（normalize_audio）の目標ピーク
+_NORMALIZE_TARGET_PEAK_DBFS = -3.0
+
 # VAD モデルキャッシュ（初回ロード後は再利用）
 _vad_cache_lock = Lock()
 _vad_model = None
@@ -217,6 +224,45 @@ def _is_audio_too_quiet(audio: np.ndarray, min_rms: float, min_peak: float) -> b
     return rms < min_rms and peak < min_peak
 
 
+def _low_level_threshold(cfg: RecordingConfig) -> float:
+    """設定のしきい値を返す。不正値なら既定値を使う。"""
+    value = cfg.low_level_warning_dbfs
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not math.isfinite(value)
+        or not -60 <= value <= 0
+    ):
+        return LOW_LEVEL_PEAK_DBFS
+    return float(value)
+
+
+def _amplitude_to_dbfs(level: float) -> float:
+    """Convert a linear amplitude to dBFS (-120 for silence)."""
+    if level <= 1e-6:
+        return -120.0
+    return 20.0 * math.log10(level)
+
+
+def _normalization_gain_db(peak: float, max_gain_db: float) -> float:
+    """Return the boost that brings peak to the target, capped and never negative."""
+    if peak <= 0.0 or max_gain_db <= 0.0:
+        return 0.0
+    needed = _NORMALIZE_TARGET_PEAK_DBFS - _amplitude_to_dbfs(peak)
+    return max(0.0, min(max_gain_db, needed))
+
+
+def _normalize_for_asr(audio: np.ndarray, max_gain_db: float) -> tuple[np.ndarray, float]:
+    """Boost quiet speech toward the target peak. Returns the audio and gain applied."""
+    _, peak = _audio_level_stats(audio)
+    gain_db = _normalization_gain_db(peak, max_gain_db)
+    if gain_db <= 0.0:
+        return audio, 0.0
+    gain = 10.0 ** (gain_db / 20.0)
+    boosted = np.clip(audio * gain, -1.0, 1.0).astype(np.float32, copy=False)
+    return boosted, gain_db
+
+
 def _update_vad_state(
     *,
     is_speech: bool,
@@ -260,6 +306,8 @@ def record(
     on_warning: Callable[[str], None] | None = None,
     on_speech_change: Callable[[bool], None] | None = None,
     on_error: Callable[[str], None] | None = None,
+    on_level: Callable[[float, float], None] | None = None,
+    on_low_level: Callable[[float], None] | None = None,
 ) -> np.ndarray | None:
     """
     録音を実行し、音声データ (float32, 16kHz, mono) を返す。
@@ -275,6 +323,10 @@ def record(
     録音中に入力ストリームがエラーになった場合（マイクが抜けた等）も、それまでに
     録れた音声は通常どおり後処理して返す。on_error が指定されていれば、失敗した
     ことと、録れた音声を文字起こしに回すか否かを通知する。
+    on_level が指定されている場合、入力ブロックごとに (rms, peak) を渡す（レベルメーター用）。
+    on_low_level が指定されている場合、採用した録音のピークが cfg.low_level_warning_dbfs 未満なら
+    そのピーク (dBFS) を渡す。
+    cfg.normalize_audio が有効なら、ASR に渡す前に上限付きで音量を持ち上げる。
     """
     resolved_device = resolve_input_device(cfg.microphone, cfg.sample_rate)
     if resolved_device.fallback_used:
@@ -345,6 +397,12 @@ def record(
                 chunk_end_sample = samples_read + len(chunk)
                 samples_read = chunk_end_sample
                 audio_chunks.append(chunk.copy())
+                if on_level is not None:
+                    chunk_rms, chunk_peak = _audio_level_stats(chunk)
+                    try:
+                        on_level(chunk_rms, chunk_peak)
+                    except Exception:
+                        logger.debug("レベル通知に失敗しました", exc_info=True)
 
                 # VAD で音声区間を検知
                 vad_buffer = _append_for_vad(vad_buffer, chunk)
@@ -409,6 +467,34 @@ def record(
             on_error("録音中にエラーが発生し、話した音声を取得できませんでした。ログを確認してください。")
         else:
             on_error("録音中にエラーが発生しました。ここまでの音声を文字起こしします。")
+
+    if audio is None:
+        return None
+
+    _, peak = _audio_level_stats(audio)
+    peak_dbfs = _amplitude_to_dbfs(peak)
+    if on_low_level is not None and peak_dbfs < _low_level_threshold(cfg):
+        try:
+            on_low_level(peak_dbfs)
+        except Exception:
+            logger.debug("低レベル通知に失敗しました", exc_info=True)
+
+    if cfg.normalize_audio is True:
+        max_gain_db = cfg.normalize_max_gain_db
+        if (
+            isinstance(max_gain_db, bool)
+            or not isinstance(max_gain_db, (int, float))
+            or not math.isfinite(max_gain_db)
+        ):
+            max_gain_db = 0.0
+        audio, gain_db = _normalize_for_asr(audio, min(40.0, float(max_gain_db)))
+        if gain_db > 0.0:
+            logger.info(
+                "小声補正: +%.1f dB (peak %.1f dBFS -> %.1f dBFS)",
+                gain_db,
+                peak_dbfs,
+                peak_dbfs + gain_db,
+            )
     return audio
 
 
@@ -482,4 +568,5 @@ def _finalize_captured_audio(
         rms,
         peak,
     )
+
     return audio
