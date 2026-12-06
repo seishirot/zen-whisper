@@ -9,6 +9,8 @@ The version is `[project].version` in `pyproject.toml`; releases are tagged
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-06
+
 ### Added
 
 - Live input level meter in the Windows/Python recording overlay. While
@@ -96,6 +98,7 @@ The version is `[project].version` in `pyproject.toml`; releases are tagged
 
 - Initial public release.
 
-[Unreleased]: https://github.com/seishirot/zen-whisper/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/seishirot/zen-whisper/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/seishirot/zen-whisper/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/seishirot/zen-whisper/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/seishirot/zen-whisper/releases/tag/v1.0.0
