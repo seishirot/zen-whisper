@@ -9,6 +9,12 @@ The version is `[project].version` in `pyproject.toml`; releases are tagged
 
 ## [Unreleased]
 
+### Security
+
+- Update filelock to 4.3.2 in the application and macOS backend locks
+  (minimum 4.3.0) for advisories published against 4.2.6, including
+  GHSA-fmp2-7mgr-gp5h and GHSA-22wc-j8c9-7gxg.
+
 ## [1.2.0] - 2026-12-06
 
 ### Added
