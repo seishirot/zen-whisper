@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "purpose": "Evaluation-only pin for Cohere Transcribe 2 / Nano through CrispASR. Not read by the application; src/crispasr_manifest.json stays the production allowlist.",
+  "version": "0.8.59",
+  "commit": "c7c452ce549859b03a99a17f300c39f36d64f638",
+  "source": "https://github.com/CrispStrobe/CrispASR",
+  "license": "MIT; bundled dependencies: see archive THIRD_PARTY_NOTICES.txt",
+  "runtimes": {
+    "cpu": {
+      "asset": "crispasr-windows-x86_64-cpu.zip",
+      "sha256": "e1e5ecb3e3bf11abedc8480a55238b98b39b2b9cf9cc60916dd550e4108a27dd",
+      "size": 9998643,
+      "requires": "Windows x64, AVX2 + FMA; no NVIDIA libraries"
+    },
+    "cuda": {
+      "asset": "crispasr-windows-x86_64-cuda.zip",
+      "sha256": "ad27af31e45de64c5511e78d7587872bb6a72196c0866f22dd6a7bcdb79aefed",
+      "size": 839084353,
+      "requires": "Windows x64; NVIDIA driver supporting bundled CUDA 12.8.0 (sm_60-sm_120)",
+      "cuda_license": "https://docs.nvidia.com/cuda/archive/12.8.0/eula/index.html"
+    }
+  },
+  "models": {
+    "cohere2-2b-q8": {
+      "repo": "cstr/cohere-transcribe-2.0-GGUF",
+      "revision": "22225efed010d41d55c7b6e188111088fab07be4",
+      "file": "cohere-transcribe-2-q8_0.gguf",
+      "sha256": "4f9e7fa9b5af1f4f993d6984f2218ffa38502a8578dc821f99aecefbea561820",
+      "size": 2313732064,
+      "backend": "cohere_v2",
+      "precision": "Q8_0",
+      "decoders": ["greedy"],
+      "languages": ["ja", "en"],
+      "checkpoint": "CohereLabs/cohere-transcribe-2.0@e7a14c47621a0b2f905fe22e42f601ac0e218201",
+      "license": "Apache-2.0; Cohere, GGUF conversion by CrispStrobe (cstr)",
+      "label": "Cohere Transcribe 2 (2B) Q8"
+    },
+    "cohere2-nano-q8": {
+      "repo": "cstr/cohere-transcribe-2.0-nano-GGUF",
+      "revision": "e6ea048e799a67d0d41085ccb48d72f34a6aaecb",
+      "file": "cohere-transcribe-2-nano-q8_0.gguf",
+      "sha256": "190d17c4cc5eb57cea55d4b8dae41ec1c033c6f7e8a7bd1efcd526d0cc4e9037",
+      "size": 504498240,
+      "backend": "cohere_v2",
+      "precision": "Q8_0",
+      "decoders": ["greedy"],
+      "languages": ["ja", "en"],
+      "checkpoint": "CohereLabs/cohere-transcribe-2.0-nano@d99838e261282b5198596c33d7a106ca66230ff0",
+      "license": "Apache-2.0; Cohere, GGUF conversion by CrispStrobe (cstr)",
+      "label": "Cohere Transcribe 2 Nano Q8"
+    },
+    "cohere2-nano-q4k": {
+      "repo": "cstr/cohere-transcribe-2.0-nano-GGUF",
+      "revision": "e6ea048e799a67d0d41085ccb48d72f34a6aaecb",
+      "file": "cohere-transcribe-2-nano-q4_k.gguf",
+      "sha256": "8371a9b6f043166d2775094de78bf070f949959abb5739be247c5300b8deb3b6",
+      "size": 283641920,
+      "backend": "cohere_v2",
+      "precision": "Q4_K",
+      "decoders": ["greedy"],
+      "languages": ["ja", "en"],
+      "checkpoint": "CohereLabs/cohere-transcribe-2.0-nano@d99838e261282b5198596c33d7a106ca66230ff0",
+      "license": "Apache-2.0; Cohere, GGUF conversion by CrispStrobe (cstr)",
+      "label": "Cohere Transcribe 2 Nano Q4_K"
+    }
+  }
+}

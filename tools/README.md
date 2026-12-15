@@ -18,6 +18,7 @@ Gitで追跡するのはスクリプト・公開用の手順・人工テスト�
 | `bench_reazon_production.py` | 現行Reazonのproduction-equivalent条件、単発入力長、thread、chunk境界、license/moduleをlocal-only・別process guard付きで測定 |
 | `bench_asr_candidates.py` | 固定公開corpusでReazon、faster-whisper、Kotoba CTranslate2、Kotoba GGML＋whisper.cppを比較 |
 | `bench_private_asr.py` | 固定realwork-v1でReazon threads 1/4、CPU競合、公式SenseVoice GGUF、実Transcriber経路を本文非保存で比較 |
+| `bench_cohere.py` | 評価専用の`crispasr_cohere_eval_manifest.json`（CrispASR v0.8.59固定）でCohere Transcribe 2／Nanoを常駐serverとして起動し、凍結corpusをstrict/lenient CER・英字/数字保持・latency・VRAMで測定。transcript modeとhotwordsはload時設定のためrun単位で指定。本体の`src/crispasr_manifest.json`は変更しない |
 | `bench_cpu_asr.py` | CPU 向け候補（faster-whisper int8 / Kotoba faster / whisper.cpp / ReazonSpeech K2）を同一音声で比較 |
 | `bench_reazon_hotwords.py` | Reazon K2 の greedy / modified beam / 動的ホットワードを正例・負例で比較 |
 | `bench_compare.py` | faster-whisper large-v3-turbo vs native `-hf` Qwen3-ASR 1.7B/0.6B を速度(RTF)＋精度(CER)で横断比較 |
@@ -36,6 +37,10 @@ mise exec -- uv run --locked --extra qwen3-cuda python tools\verify_qwen_integra
 mise exec -- uv run --locked python tools\bench_cpu_asr.py --audio tools\samples\bench_sample_ja.wav
 mise exec -- uv run --locked --no-sync python tools\bench_reazon_hotwords.py --term mise --term uv --term Python
 mise exec -- uv run --locked python tools\bench_cpu_asr.py --targets faster-whisper,kotoba
+
+# Cohere Transcribe 2／Nano評価（評価用manifestで明示取得→local-only測定）
+mise exec -- uv run --no-sync python tools\setup_crispasr.py --manifest tools\crispasr_cohere_eval_manifest.json --runtime cuda --model cohere2-nano-q8
+mise exec -- uv run --no-sync python -X utf8 tools\bench_cohere.py --manifest <frozen.local.json> --model cohere2-nano-q8 --device cuda --gpu-device 0 --corpora public private boundary --output tools\bench_outputs\crispasr\<run>
 
 # 固定Common Voice公開baselineをgitignore対象へ生成
 mise exec -c 'uv sync --locked --group benchmark --extra reazon'

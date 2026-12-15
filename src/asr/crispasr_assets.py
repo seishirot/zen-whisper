@@ -16,7 +16,7 @@ def manifest() -> dict:
 
 
 def installation_root(configured: str) -> Path:
-    path = Path(configured) if configured else ROOT / "tools/bin/crispasr/v0.8.32"
+    path = Path(configured) if configured else ROOT / f"tools/bin/crispasr/v{manifest()['version']}"
     return (path if path.is_absolute() else ROOT / path).resolve()
 
 
@@ -29,6 +29,11 @@ def profile_spec(profile: str) -> dict:
         return manifest()["models"][profile]
     except (KeyError, TypeError):
         raise ValueError("CrispASR: allowlistのモデルを選択してください") from None
+
+
+def profile_devices(profile: dict) -> tuple[str, ...]:
+    """Execution targets offered for a profile (all runtimes unless restricted)."""
+    return tuple(profile.get("devices", manifest()["runtimes"]))
 
 
 def decoder_for(profile: dict, requested: str) -> str:
@@ -52,6 +57,8 @@ def resolve_installation(root: Path, device: str, model: str, *, verify: bool) -
     if device not in data["runtimes"]:
         raise ValueError("CrispASRはcpuまたはcudaを明示選択してください")
     profile = profile_spec(model)
+    if device not in profile_devices(profile):
+        raise ValueError(f"CrispASR: このモデルは{'/'.join(profile_devices(profile))}専用です")
     runtime = data["runtimes"][device]
     directory = root / device
     executable = directory / runtime["asset"].removesuffix(".zip") / "crispasr.exe"

@@ -59,6 +59,9 @@ hotkey.py → sounds.py(開始音) → recorder.py(録音+VAD) → sounds.py(停
 
 エンジンは `whisper`（既定）, `reazon-k2`, `haas-ja`, `qwen3-asr`, `crispasr`。トレイメニューは
 Whisper (GPU, CPU, MLX) / Reazon K2 / Haas-ja (CPU) / CrispASR / Qwen3-ASR (1.7B, 0.6B) の階層。
+CrispASR runtimeはv0.8.59固定（既定配置 `tools/bin/crispasr/v0.8.59`）。
+`cohere2-2b-q8`（Cohere Transcribe 2）はmanifestの`devices`でCUDA専用とし、
+cohere_v2は内部35秒分割のため`chunk_seconds`を送らない。
 macOSネイティブ版は MLX Whisper / MLX Qwen3-ASR / Haas-ja (CPU) を選べる。
 
 - 自動エンジン選択はUX上採用しない。ユーザーがトレイメニューでモデル/実行先を明示的に選ぶ。

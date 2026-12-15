@@ -99,6 +99,8 @@ CRISPASR_VRAM_MIB = {
     "parakeet-ja-0.6b-q8": 2048,
     "parakeet-ja-0.6b-f16": 3072,
     "parakeet-ctc-ja-1.1b-q8": 4096,
+    # v0.8.59 RTX 5070 Ti: about 2.9 GiB sampled while decoding 60 s audio.
+    "cohere2-2b-q8": 4608,
 }
 
 

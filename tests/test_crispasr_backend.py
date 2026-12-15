@@ -109,7 +109,7 @@ args=sys.argv
 port=int(args[args.index('--port')+1])
 model=args[args.index('--model')+1]
 mode=os.environ.get('ZEN_CRISP_TEST_MODE','ok')
-print('crispasr 0.8.32 (git e2a35614, Release) [backends: cpu,cuda]', flush=True)
+print(os.environ.get('ZEN_CRISP_TEST_BUILD','crispasr 0.8.59 (git c7c452ce, Release) [backends: cpu,cuda]'), flush=True)
 if mode=='load_oom':
  print('CUDA error: out of memory',flush=True); sys.exit(17)
 if mode=='load_crash': sys.exit(17)
@@ -136,6 +136,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
   body=self.rfile.read(int(self.headers['Content-Length']))
   assert b'RIFF' in body and b'WAVEfmt ' in body
   assert b'PRIVATE HINT' not in body
+  if mode=='cohere': assert b'chunk_seconds' not in body
   if mode=='decode_oom':
    print('CUDA error: out of memory',flush=True); os._exit(19)
   if mode=='crash': os._exit(19)
@@ -377,3 +378,65 @@ def test_load_waits_for_delayed_log_evidence(fake_server, monkeypatch, device, d
     assert not thread.is_alive()
     assert errors == []
     assert backend.is_ready and processes[0].poll() is None
+
+
+def test_cohere_profile_is_cuda_only(tmp_path):
+    from src.asr.crispasr_assets import profile_devices
+
+    assert profile_devices(profile_spec("cohere2-2b-q8")) == ("cuda",)
+    assert profile_devices(profile_spec("parakeet-ja-0.6b-q8")) == ("cpu", "cuda")
+    with pytest.raises(ValueError, match="cuda専用"):
+        module.resolve_installation(tmp_path, "cpu", "cohere2-2b-q8", verify=False)
+    cfg = AppConfig()
+    cfg.recognition.engine = ENGINE_CRISPASR
+    cfg.recognition.crispasr_model = "cohere2-2b-q8"
+    cfg.recognition.device = "cpu"
+    assert any("cuda専用" in warning for warning in cfg.validate())
+    cfg.recognition.device = "cuda"
+    assert not any("cuda専用" in warning for warning in cfg.validate())
+
+
+def test_default_root_follows_pinned_release():
+    assert installation_root("").name == f"v{manifest()['version']}"
+
+
+def test_cohere_keeps_internal_chunking():
+    assert module.chunk_seconds("cohere_v2") is None
+    assert module.chunk_seconds("parakeet") == "10"
+    assert module.chunk_seconds("qwen3-1.7b") == "30"
+
+
+def test_cohere_worker_starts_without_fixed_chunks(fake_server, monkeypatch):
+    backend, cfg, calls, _ = fake_server
+    cfg.crispasr_model = "cohere2-2b-q8"
+    cfg.device = "cuda"
+    monkeypatch.setenv("ZEN_CRISP_TEST_MODE", "cohere")
+    backend.load(cfg)
+    args, _ = calls[0]
+    assert args[args.index("--backend") + 1] == "cohere_v2"
+    assert "--chunk-seconds" not in args
+    assert backend.transcribe(np.ones(1600, dtype=np.float32), "ja", cfg) == "日本語の認識結果。"
+
+
+def test_worker_rejects_unpinned_build(fake_server, monkeypatch):
+    backend, cfg, _, processes = fake_server
+    cfg.model_load_timeout_sec = 0.5
+    monkeypatch.setenv("ZEN_CRISP_TEST_BUILD", "crispasr 0.8.32 (git e2a35614, Release) [backends: cpu,cuda]")
+    with pytest.raises((RuntimeError, TimeoutError)):
+        backend.load(cfg)
+    assert not backend.is_ready
+    assert processes[0].poll() is not None
+
+
+def test_every_profile_has_a_vram_budget():
+    from src.gpu import CRISPASR_VRAM_MIB
+
+    assert set(manifest()["models"]) == set(CRISPASR_VRAM_MIB)
+
+
+def test_engine_switch_rejects_cohere_on_cpu(monkeypatch):
+    from src.transcriber import recognition_configuration_error
+
+    monkeypatch.setattr(module.sys, "platform", "win32")
+    cfg = RecognitionConfig(engine=ENGINE_CRISPASR, device="cpu", crispasr_model="cohere2-2b-q8")
+    assert "cuda専用" in recognition_configuration_error(cfg)

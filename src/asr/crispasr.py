@@ -32,6 +32,15 @@ logger = logging.getLogger(__name__)
 HINTS_NOTICE = "CrispASR: このadapterは文脈・hotwordsを認識に反映しません（後処理は別設定）"
 MAX_AUDIO_SECONDS = 300
 MAX_RESPONSE_BYTES = 1024 * 1024
+# Backends that split long audio themselves (cohere_v2: 35 s windows at the
+# quietest point). Sending chunk_seconds would override that with fixed cuts.
+SELF_CHUNKING_BACKENDS = frozenset({"cohere_v2"})
+
+
+def chunk_seconds(backend: str) -> str | None:
+    if backend in SELF_CHUNKING_BACKENDS:
+        return None
+    return "10" if backend == "parakeet" else "30"
 
 
 def configuration_error(cfg: RecognitionConfig) -> str:
@@ -201,17 +210,20 @@ class CrispASRBackend:
             "HF_HUB_OFFLINE": "1", "HF_DATASETS_OFFLINE": "1",
             "PATH": os.pathsep.join([str(executable.parent), str(Path(os.environ["SystemRoot"]) / "System32")]),
         })
-        # The v0.8.32 CLI uses narrow fopen on Windows. Resolve the Unicode
-        # directory through CreateProcessW's cwd, and pass only ASCII to fopen.
+        # v0.8.32 used narrow fopen on Windows (v0.8.59 switched to a UTF-8 code
+        # page). Keep resolving the Unicode directory through CreateProcessW's
+        # cwd and passing only an ASCII relative name, which works on both.
         model_argument = "./" + model.name
         args = [
             str(executable), "--server", "--host", "127.0.0.1", "--port", str(self._port),
             "--server-workers", "1", "--no-warmup", "--backend", self._profile["backend"],
             "--model", model_argument, "--language", cfg.language, "--threads", str(cfg.cpu_threads),
             "--gpu-backend", cfg.device, "--lid-backend", "off", "--no-auto-aligner",
-            "--chunk-seconds", "10" if self._profile["backend"] == "parakeet" else "30",
             "--max-new-tokens", str(cfg.crispasr_max_tokens),
         ]
+        chunk = chunk_seconds(self._profile["backend"])
+        if chunk is not None:
+            args += ["--chunk-seconds", chunk]
         if cfg.device == "cpu":
             args.append("--no-gpu")
         if self._profile["backend"] == "parakeet":
@@ -301,8 +313,10 @@ class CrispASRBackend:
             "max_new_tokens": str(cfg.crispasr_max_tokens), "beam_size": "1",
             "vad": "false", "detect_language": "false", "lid_backend": "off",
             "no_auto_aligner": "true", "stream": "false", "strict_pipeline": "true",
-            "chunk_seconds": "10" if self._profile["backend"] == "parakeet" else "30",
         }
+        chunk = chunk_seconds(self._profile["backend"])
+        if chunk is not None:
+            fields["chunk_seconds"] = chunk
         if self._profile["backend"] == "parakeet":
             fields["parakeet_decoder"] = self._decoder
         body, content_type = multipart_audio(waveform, fields)

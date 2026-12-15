@@ -102,8 +102,9 @@ macos/backend/dist/
 macos/backend/build/
 macos/backend/*.egg-info/
 
-# app logs
+# app logs (including rotated files)
 *.log
+*.log.*
 
 # tool benchmark output (regenerated locally)
 tools/bench_result.txt

@@ -475,6 +475,24 @@ def test_crispasr_qwen_menu_uses_installed_runtime_without_transformers(
         assert app._crispasr_model == "parakeet-ja-0.6b-q8"
 
 
+def test_crispasr_cohere_menu_offers_gpu_only(monkeypatch, tmp_path):
+    import src.tray as tray_module
+
+    app = tray_module.TrayApp(
+        on_set_language=lambda language: True,
+        on_set_engine=lambda *selection: True,
+        on_quit=lambda: None,
+        initial_crispasr_root=str(tmp_path),
+    )
+    monkeypatch.setattr(tray_module.sys, "platform", "win32")
+    monkeypatch.setattr(tray_module, "is_mac", lambda: False)
+    monkeypatch.setattr(app, "_build_microphone_menu", lambda: tray_module.Menu())
+    menu = app._build_crispasr_menu()
+    cohere = next(item for item in menu.items if item.text == "Cohere Transcribe 2 (2B) Q8")
+    texts = [item.text for item in cohere.submenu.items]
+    assert len(texts) == 1 and texts[0].startswith("GPU (CUDA)")
+
+
 def test_crispasr_tray_menu_stays_hidden_on_mac(monkeypatch):
     import src.tray as tray_module
 

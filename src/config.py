@@ -379,7 +379,7 @@ class AppConfig:
                 f"（有効値: {', '.join(VALID_ENGINES)}）"
             )
         if self.recognition.engine == ENGINE_CRISPASR:
-            from src.asr.crispasr_assets import decoder_for, profile_spec
+            from src.asr.crispasr_assets import decoder_for, profile_devices, profile_spec
 
             if sys.platform != "win32":
                 warnings.append("CrispASRはWindows x64専用です")
@@ -392,6 +392,9 @@ class AppConfig:
                 decoder_for(profile, self.recognition.crispasr_decoder)
                 if self.recognition.language not in profile["languages"]:
                     warnings.append("CrispASR: 選択モデルはこの言語に対応していません")
+                devices = profile_devices(profile)
+                if self.recognition.device in ("cpu", "cuda") and self.recognition.device not in devices:
+                    warnings.append(f"CrispASR: 選択モデルは{'/'.join(devices)}専用です")
             except ValueError as exc:
                 warnings.append(str(exc))
             for name, minimum in (("crispasr_gpu_device", 0), ("crispasr_timeout_sec", 1), ("crispasr_max_tokens", 1)):

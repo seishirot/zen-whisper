@@ -1,21 +1,21 @@
 {
   "schema_version": 1,
-  "version": "0.8.32",
-  "commit": "e2a356146e36bc1cc0410edefb01990448766979",
+  "version": "0.8.59",
+  "commit": "c7c452ce549859b03a99a17f300c39f36d64f638",
   "source": "https://github.com/CrispStrobe/CrispASR",
   "license": "MIT; bundled dependencies: see archive THIRD_PARTY_NOTICES.txt",
   "runtimes": {
     "cpu": {
       "asset": "crispasr-windows-x86_64-cpu.zip",
-      "sha256": "ac8b6caf4dd448d00c5050907275bce4d154747110c37943aa4f69ee7fac9541",
-      "size": 8261759,
+      "sha256": "e1e5ecb3e3bf11abedc8480a55238b98b39b2b9cf9cc60916dd550e4108a27dd",
+      "size": 9998643,
       "requires": "Windows x64, AVX2 + FMA; no NVIDIA libraries"
     },
     "cuda": {
       "asset": "crispasr-windows-x86_64-cuda.zip",
-      "sha256": "9108d2be9b61415cf2c6d758d09a6fbfda369c2cda2d98f1f3d61e1326792d01",
-      "size": 722987805,
-      "requires": "Windows x64; NVIDIA driver supporting bundled CUDA 12.8.0",
+      "sha256": "ad27af31e45de64c5511e78d7587872bb6a72196c0866f22dd6a7bcdb79aefed",
+      "size": 839084353,
+      "requires": "Windows x64; NVIDIA driver supporting bundled CUDA 12.8.0 (sm_60-sm_120)",
       "cuda_license": "https://docs.nvidia.com/cuda/archive/12.8.0/eula/index.html"
     }
   },
@@ -103,6 +103,21 @@
       "checkpoint": "grider-transwithai/parakeet-ctc-1.1b-ja / parakeet-ja-gal.nemo",
       "license": "Apache-2.0 fine-tune; NVIDIA/parakeet-ctc-1.1b upstream CC-BY-4.0 attribution retained; GGUF by CrispStrobe (cstr)",
       "label": "Parakeet CTC JA 1.1B Q8"
+    },
+    "cohere2-2b-q8": {
+      "repo": "cstr/cohere-transcribe-2.0-GGUF",
+      "revision": "22225efed010d41d55c7b6e188111088fab07be4",
+      "file": "cohere-transcribe-2-q8_0.gguf",
+      "sha256": "4f9e7fa9b5af1f4f993d6984f2218ffa38502a8578dc821f99aecefbea561820",
+      "size": 2313732064,
+      "backend": "cohere_v2",
+      "precision": "Q8_0",
+      "decoders": ["greedy"],
+      "languages": ["ja", "en"],
+      "devices": ["cuda"],
+      "checkpoint": "CohereLabs/cohere-transcribe-2.0@e7a14c47621a0b2f905fe22e42f601ac0e218201",
+      "license": "Apache-2.0; Cohere, GGUF conversion by CrispStrobe (cstr)",
+      "label": "Cohere Transcribe 2 (2B) Q8"
     }
   }
 }

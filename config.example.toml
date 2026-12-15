@@ -12,7 +12,7 @@ switch_lang = "shift+alt+space"
 [recognition]
 # Optional Windows backend: engine = "crispasr" (default remains whisper).
 # Setup: mise exec -- uv run --no-sync python tools/setup_crispasr.py --runtime cpu --model parakeet-ja-0.6b-q8
-# crispasr_root = "tools/bin/crispasr/v0.8.32"
+# crispasr_root = "tools/bin/crispasr/v0.8.59"
 # crispasr_model = "parakeet-ja-0.6b-q8"
 # crispasr_decoder = "auto" # auto / tdt / ctc; only supported profile decoders
 # cuda_gpu_uuid = "" # Choose by name in Settings > Recognition or the tray GPU menu.

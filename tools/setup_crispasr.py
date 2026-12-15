@@ -16,7 +16,7 @@ import zipfile
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 MANIFEST_PATH = REPO_ROOT / "src" / "crispasr_manifest.json"
-DEFAULT_ROOT = REPO_ROOT / "tools" / "bin" / "crispasr" / "v0.8.32"
+BIN_ROOT = REPO_ROOT / "tools" / "bin" / "crispasr"
 
 
 def sha256_file(path: Path) -> str:
@@ -140,7 +140,7 @@ def pe_imports(path: Path) -> list[str]:
 def setup_runtime(device: str, root: Path, manifest: dict) -> None:
     spec = manifest["runtimes"][device]
     url = f"{manifest['source']}/releases/download/v{manifest['version']}/{spec['asset']}"
-    archive = REPO_ROOT / "tools" / "downloads" / "crispasr-v0.8.32" / spec["asset"]
+    archive = REPO_ROOT / "tools" / "downloads" / f"crispasr-v{manifest['version']}" / spec["asset"]
     download(url, archive, spec)
     destination = root / device
     extract_archive(archive, destination)
@@ -186,9 +186,13 @@ def setup_model(profile: str, root: Path, manifest: dict) -> None:
 
 
 def main() -> None:
-    manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
+    preparser = argparse.ArgumentParser(add_help=False)
+    preparser.add_argument("--manifest", type=Path, default=MANIFEST_PATH,
+                           help="pinned manifest (default: the application's allowlist)")
+    known, _ = preparser.parse_known_args()
+    manifest = json.loads(known.manifest.read_text(encoding="utf-8"))
+    parser = argparse.ArgumentParser(description=__doc__, parents=[preparser])
+    parser.add_argument("--root", type=Path, default=BIN_ROOT / f"v{manifest['version']}")
     parser.add_argument("--runtime", action="append", choices=manifest["runtimes"], default=[])
     parser.add_argument("--model", action="append", choices=manifest["models"], default=[])
     args = parser.parse_args()
@@ -197,6 +201,9 @@ def main() -> None:
     for device in args.runtime:
         setup_runtime(device, args.root.resolve(), manifest)
     for profile in args.model:
+        devices = manifest["models"][profile].get("devices")
+        if devices and args.runtime and not set(args.runtime) & set(devices):
+            print(f"Warning: {profile} runs only on {'/'.join(devices)}; add --runtime {devices[0]}", flush=True)
         setup_model(profile, args.root.resolve(), manifest)
 
 

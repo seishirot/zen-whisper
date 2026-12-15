@@ -39,16 +39,23 @@ error; select a new root rather than mixing versions. Application startup and
 recognition do not invoke setup. No system-wide PATH or security policy is
 changed.
 
+Upgrading from v0.8.32: the default root moved to `tools/bin/crispasr/v0.8.59`.
+Re-run setup with the `--runtime` you use. The GGUF files did not change, so
+`models/` may be copied (or hard-linked) from the old root instead of
+downloading again; setup and every load re-verify their SHA-256. A
+`crispasr_root` that still points at a v0.8.32 install fails at load with a
+receipt mismatch until its runtime is set up again.
+
 Default layout (all native assets are Git-ignored):
 
 ```text
-tools/bin/crispasr/v0.8.32/
+tools/bin/crispasr/v0.8.59/
   cpu/crispasr-windows-x86_64-cpu/crispasr.exe
   cpu/receipt.json
   cuda/crispasr-windows-x86_64-cuda/crispasr.exe
   cuda/receipt.json
   models/<fixed-profile-file>.gguf
-tools/downloads/crispasr-v0.8.32/<selected-runtime>.zip
+tools/downloads/crispasr-v0.8.59/<selected-runtime>.zip
 ```
 
 ## Select and switch back
@@ -109,6 +116,18 @@ Hugging Face revision, size, hash, source checkpoint and license in
 | `qwen3-1.7b-f16` | 4.705 | `qwen3-1.7b` | auto=greedy | ja, en |
 | `qwen3-0.6b-q8` | 1.007 | `qwen3` | auto=greedy | ja, en |
 | `parakeet-ctc-ja-1.1b-q8` | 1.137 | `fastconformer-ctc` | auto=CTC | ja |
+| `cohere2-2b-q8` | 2.314 | `cohere_v2` (CUDA only) | auto=greedy | ja, en |
+
+`cohere2-2b-q8` is Cohere Transcribe 2 (2B, Apache-2.0) converted by
+CrispStrobe. It is offered for CUDA only (the 48-layer encoder runs at about
+real time on CPU). The model splits long audio
+itself in 35-second windows, so the adapter sends no fixed `chunk_seconds`.
+Transcript mode stays at the upstream default `verbatim`; hotwords are not
+used. Set it up explicitly:
+
+```powershell
+mise exec -- uv run --no-sync python tools/setup_crispasr.py --runtime cuda --model cohere2-2b-q8
+```
 
 The 0.6B Japanese Parakeet checkpoint is NVIDIA's
 `nvidia/parakeet-tdt_ctc-0.6b-ja`, converted by CrispStrobe (`cstr`), under
@@ -129,8 +148,9 @@ notices if redistributing any model.
   uses the CPU-only ZIP plus `--no-gpu`; CUDA requires actual CUDA backend
   initialization. Requested Parakeet CTC must be confirmed by the native log.
   Unexpected fallback, build/model mismatch or decode failure is an error.
-- v0.8.32's Windows model loader uses a narrow filename API. The adapter starts
-  it in the model's Unicode directory and passes an ASCII relative filename.
+- v0.8.32's Windows model loader used a narrow filename API (v0.8.59 runs
+  with a UTF-8 code page). The adapter still starts it in the model's Unicode
+  directory and passes an ASCII relative filename, which works with both.
   A closed stdin pipe makes missing-model resolution non-interactive and
   download-refusing; Windows NUL must not be substituted for that pipe.
 - SHA-256 verification happens at model load. Its time is included in reported
@@ -199,9 +219,10 @@ another GPU. Legacy configurations retain their original behavior until a named
 selection is saved.
 
 CrispASR checks current free dedicated VRAM before creating its native process.
-For v0.8.32 the conservative free-memory budgets include inference buffers and
-headroom: Qwen 1.7B Q8 7 GiB, F16 12 GiB, Qwen 0.6B Q8 3.5 GiB, Parakeet 0.6B
-Q8 2 GiB / F16 3 GiB, and Parakeet 1.1B Q8 4 GiB. These budgets are
+The conservative free-memory budgets include inference buffers and headroom:
+Qwen 1.7B Q8 7 GiB, F16 12 GiB, Qwen 0.6B Q8 3.5 GiB, Parakeet 0.6B Q8 2 GiB /
+F16 3 GiB, Parakeet 1.1B Q8 4 GiB (set on v0.8.32), and Cohere 2B Q8 4.5 GiB
+(about 2.9 GiB sampled on v0.8.59). These budgets are
 conservative implementation estimates, not universal model requirements. They
 do not reserve VRAM against other applications or
 prove that every input will fit. Other backends use their native allocation

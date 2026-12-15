@@ -1204,7 +1204,7 @@ class SettingsWindow:
             from src.asr.crispasr_assets import manifest
 
             crisp = self._section(tab, "CrispASR（Windows専用・既定OFF）")
-            self._entry_row(crisp, 0, "配置先", "recognition.crispasr_root", help_text="空欄: tools/bin/crispasr/v0.8.32。setupで配置したフォルダ")
+            self._entry_row(crisp, 0, "配置先", "recognition.crispasr_root", help_text=f"空欄: tools/bin/crispasr/v{manifest()['version']}。setupで配置したフォルダ")
             self._combo_row(crisp, 1, "モデル", "recognition.crispasr_model", tuple(manifest()["models"]))
             self._combo_row(crisp, 2, "Decoder", "recognition.crispasr_decoder", ("auto", "tdt", "ctc"))
 

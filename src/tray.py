@@ -18,7 +18,9 @@ from src.audio_devices import (
 from src.asr.crispasr_assets import (
     installation_root,
     manifest as crispasr_manifest,
+    profile_devices as crispasr_profile_devices,
     profile_label as crispasr_profile_label,
+    profile_spec as crispasr_profile_spec,
     resolve_installation,
 )
 from src.config import (
@@ -383,7 +385,10 @@ class TrayApp:
         models = []
         for profile in crispasr_manifest()["models"]:
             targets = []
+            devices = crispasr_profile_devices(crispasr_profile_spec(profile))
             for device, label in (("cuda", "GPU (CUDA)"), ("cpu", "CPU")):
+                if device not in devices:
+                    continue  # e.g. the 2B Cohere profile is CUDA-only
                 installed = self._crispasr_installed(profile, device)
                 targets.append(MenuItem(
                     label if installed else f"{label}（未導入）",
