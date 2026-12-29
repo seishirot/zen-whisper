@@ -100,7 +100,9 @@ def test_audit_exceptions_are_owned_explainable_and_unexpired() -> None:
         assert isinstance(item["package"], str) and item["package"]
         assert item["owner"].startswith("@")
         assert len(item["reason"]) >= 40
-        assert set(item["profiles"]) == {
+        assert item["profiles"] and set(item["profiles"]) <= {
+            "windows-python",
+            "macos-python",
             "qwen3",
             "qwen3-cuda",
             "macos-python-mlx",
@@ -124,6 +126,8 @@ def test_audit_exceptions_are_owned_explainable_and_unexpired() -> None:
     assert "torch.jit.script" not in shipped_python
     assert "torch.package" not in shipped_python
     assert "PackageImporter" not in shipped_python
+    assert "ImageMath" not in shipped_python
+    assert "Image.open" not in shipped_python
 
 
 def test_hashed_build_closure_matches_the_audited_lock() -> None:

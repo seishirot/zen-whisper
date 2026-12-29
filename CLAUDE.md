@@ -10,8 +10,8 @@ Windows / macOS 対応の完全ローカル音声入力ツール。ホットキ�
 uv sync --locked                    # 依存インストール（WindowsはTorchなし / Python 3.11-3.13）
 uv sync --locked --extra cuda       # Windows CUDA DLL（faster-whisper CUDA用）
 uv sync --locked --extra reazon     # Windows CPU高速モード（Reazon K2）を有効化
-uv sync --locked --extra qwen3      # Qwen3-ASR Transformers 5.14 + CPU PyTorch（実験用）
-uv sync --locked --extra qwen3-cuda # Qwen3-ASR Transformers 5.14 + CUDA PyTorch
+uv sync --locked --extra qwen3      # Qwen3-ASR Transformers 5.25 + CPU PyTorch（実験用）
+uv sync --locked --extra qwen3-cuda # Qwen3-ASR Transformers 5.25 + CUDA PyTorch
 uv run --locked zen-whisper         # 起動（コンソール非表示）
 uv run --locked python src/main.py  # 起動（開発用・コンソール付き）
 uv run --locked pytest tests/       # テスト
@@ -84,7 +84,7 @@ macOSネイティブ版は MLX Whisper / MLX Qwen3-ASR / Haas-ja (CPU) を選べ
   onnxruntimeは `mlx` extraに含める（インストーラが単一のrequirementsを出力するため）。
 - `whisper`: Windows は faster-whisper、macOS は MLX。CPU解決時は `compute_type="int8"` と `cpu_threads` を明示する。
 - `qwen3-asr`: Windowsネイティブの非ストリーミング経路。
-  Transformers 5.14の `AutoProcessor` + `AutoModelForMultimodalLM` と
+  Transformers 5.25の `AutoProcessor` + `AutoModelForMultimodalLM` と
   末尾が `-hf` の公式checkpointを使う。
 - Windows の通常 `uv sync --locked` は PyTorch を入れない。録音VADは同梱 Silero ONNX + `sherpa-onnx` を使う。macOS は MLX 経路の依存が PyTorch を持つ可能性がある。
 - Torch が壊れている環境では、PyTorch が存在するだけで CTranslate2/faster-whisper CPU も巻き添えで失敗し得る。通常環境では Torch を入れず、Qwen3 extra のみに閉じ込める。

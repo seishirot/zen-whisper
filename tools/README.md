@@ -155,7 +155,7 @@ Qwen系の実行結果を保存する場合は、gitignore対象の
 実音声、transcript、モデルcacheはcommitしない。
 
 `bench_qwen_backend.py`のlegacy/nativeは同じ環境へ入れない。
-`qwen-asr==0.0.6`がTransformers 4.57.6を固定する一方、native側は5.14.1を
+`qwen-asr==0.0.6`がTransformers 4.57.6を固定する一方、native側は5.25.1を
 使うため、mise管理Pythonから作った別venvでそれぞれ実行する。通常のJSONには
 transcript本文を含めず、必要時だけ`--include-transcript`を指定する。
 
