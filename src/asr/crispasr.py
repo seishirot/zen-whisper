@@ -35,6 +35,9 @@ MAX_RESPONSE_BYTES = 1024 * 1024
 # Backends that split long audio themselves (cohere_v2: 35 s windows at the
 # quietest point). Sending chunk_seconds would override that with fixed cuts.
 SELF_CHUNKING_BACKENDS = frozenset({"cohere_v2"})
+# Backends that answer noise without speech with an empty transcript. That is a
+# valid result, not a worker failure.
+EMPTY_TRANSCRIPT_BACKENDS = frozenset({"cohere_v2"})
 
 
 def chunk_seconds(backend: str) -> str | None:
@@ -323,7 +326,10 @@ class CrispASRBackend:
         try:
             result = self._request("/v1/audio/transcriptions", timeout=cfg.crispasr_timeout_sec, body=body, content_type=content_type)
             text = result.get("text")
-            if not isinstance(text, str) or not text.strip():
+            if not isinstance(text, str) or (
+                not text.strip()
+                and (self._oom.is_set() or self._profile["backend"] not in EMPTY_TRANSCRIPT_BACKENDS)
+            ):
                 raise RuntimeError("CrispASR returned an empty or invalid transcript for non-silent audio")
             if self._process is None or self._process.poll() is not None:
                 raise RuntimeError("CrispASR worker exited during transcription")

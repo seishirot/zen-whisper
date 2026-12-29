@@ -140,9 +140,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
   if mode=='decode_oom':
    print('CUDA error: out of memory',flush=True); os._exit(19)
   if mode=='crash': os._exit(19)
+  if mode=='cohere_oom':
+   print('CUDA error: out of memory',flush=True); time.sleep(0.3)
   if mode=='hang': time.sleep(30)
   print('ggml_backend_cuda_graph_compute: CUDA graph warmup complete',flush=True)
-  self.send(200,{'text':'' if mode=='empty' else ('日本語の認識結果。' if mode!='invalid' else 1)})
+  self.send(200,{'text':'' if mode in ('empty','cohere_empty','cohere_oom') else ('日本語の認識結果。' if mode!='invalid' else 1)})
 http.server.HTTPServer(('127.0.0.1',port),Handler).serve_forever()
 '''
 
@@ -418,6 +420,48 @@ def test_cohere_worker_starts_without_fixed_chunks(fake_server, monkeypatch):
     assert backend.transcribe(np.ones(1600, dtype=np.float32), "ja", cfg) == "日本語の認識結果。"
 
 
+def test_cohere_empty_transcript_keeps_the_worker(fake_server, monkeypatch):
+    backend, cfg, _, _ = fake_server
+    cfg.crispasr_model = "cohere2-nano-q8"
+    cfg.device = "cuda"
+    monkeypatch.setenv("ZEN_CRISP_TEST_MODE", "cohere_empty")
+    backend.load(cfg)
+    assert backend.transcribe(np.ones(1600, dtype=np.float32), "ja", cfg) == ""
+    assert backend.is_ready
+
+
+def test_cohere_empty_transcript_after_oom_is_a_failure(fake_server, monkeypatch):
+    backend, cfg, _, _ = fake_server
+    cfg.crispasr_model = "cohere2-nano-q8"
+    cfg.device = "cuda"
+    monkeypatch.setenv("ZEN_CRISP_TEST_MODE", "cohere_oom")
+    backend.load(cfg)
+    with pytest.raises(module.GPUSelectionError):
+        backend.transcribe(np.ones(1600, dtype=np.float32), "ja", cfg)
+    assert not backend.is_ready
+
+
+def test_nano_profiles_have_one_target_each():
+    from src.asr.crispasr_assets import profile_devices
+
+    assert profile_devices(profile_spec("cohere2-nano-q8")) == ("cuda",)
+    assert profile_devices(profile_spec("cohere2-nano-q4k")) == ("cpu",)
+
+
+def test_placed_profiles_lists_present_models(tmp_path):
+    from src.asr.crispasr_assets import placed_profiles
+
+    assert placed_profiles(tmp_path) == tuple(manifest()["models"])
+    (tmp_path / "models").mkdir()
+    (tmp_path / "models" / profile_spec("cohere2-nano-q8")["file"]).write_bytes(b"x")
+    assert placed_profiles(tmp_path) == ("cohere2-nano-q8",)
+
+
+def test_nano_cpu_profile_rejects_cuda(tmp_path):
+    with pytest.raises(ValueError, match="cpu専用"):
+        module.resolve_installation(tmp_path, "cuda", "cohere2-nano-q4k", verify=False)
+
+
 def test_worker_rejects_unpinned_build(fake_server, monkeypatch):
     backend, cfg, _, processes = fake_server
     cfg.model_load_timeout_sec = 0.5
@@ -428,10 +472,12 @@ def test_worker_rejects_unpinned_build(fake_server, monkeypatch):
     assert processes[0].poll() is not None
 
 
-def test_every_profile_has_a_vram_budget():
+def test_every_cuda_profile_has_a_vram_budget():
+    from src.asr.crispasr_assets import profile_devices
     from src.gpu import CRISPASR_VRAM_MIB
 
-    assert set(manifest()["models"]) == set(CRISPASR_VRAM_MIB)
+    cuda = {name for name, spec in manifest()["models"].items() if "cuda" in profile_devices(spec)}
+    assert cuda == set(CRISPASR_VRAM_MIB)
 
 
 def test_engine_switch_rejects_cohere_on_cpu(monkeypatch):

@@ -183,27 +183,6 @@ def test_qwen_cuda_menu_check_requires_matching_device():
     assert checked(None) is False
 
 
-def test_qwen_tray_menu_requires_cuda_runtime(monkeypatch):
-    import src.tray as tray_module
-
-    app = object.__new__(tray_module.TrayApp)
-    monkeypatch.setattr(tray_module, "is_mac", lambda: False)
-    monkeypatch.setattr(
-        tray_module,
-        "is_qwen3_cuda_available",
-        lambda: False,
-    )
-
-    assert app._is_qwen3_enabled(None) is False
-
-    monkeypatch.setattr(
-        tray_module,
-        "is_qwen3_cuda_available",
-        lambda: True,
-    )
-    assert app._is_qwen3_enabled(None) is True
-
-
 def test_tray_parent_menu_text_contains_current_language_and_engine(
     monkeypatch,
 ):
@@ -419,92 +398,115 @@ def test_apply_settings_refreshes_tray_snapshot(monkeypatch):
     assert refreshed == ["menu", "title"]
 
 
-@pytest.mark.parametrize("accepted", [True, False])
-def test_crispasr_qwen_menu_uses_installed_runtime_without_transformers(
-    monkeypatch, tmp_path, accepted,
-):
+def _engine_menu_app(monkeypatch, root="", accepted=True, **initial):
     import src.tray as tray_module
-    from src.asr.crispasr_assets import manifest
 
-    profile = "qwen3-1.7b-q8"
-    data = manifest()
-    runtime = tmp_path / "cuda"
-    executable = runtime / data["runtimes"]["cuda"]["asset"].removesuffix(".zip") / "crispasr.exe"
-    executable.parent.mkdir(parents=True)
-    executable.write_bytes(b"not executed")
-    (runtime / "receipt.json").write_text("{}", encoding="utf-8")
-    models = tmp_path / "models"
-    models.mkdir()
-    (models / data["models"][profile]["file"]).write_bytes(b"not loaded")
     calls = []
     app = tray_module.TrayApp(
         on_set_language=lambda language: True,
         on_set_engine=lambda *selection: calls.append(selection) or accepted,
         on_quit=lambda: None,
-        initial_crispasr_root=str(tmp_path),
+        initial_crispasr_root=str(root),
+        **initial,
     )
-    previous_qwen = app._qwen3_model
     monkeypatch.setattr(tray_module.sys, "platform", "win32")
     monkeypatch.setattr(tray_module, "is_mac", lambda: False)
-    monkeypatch.setattr(tray_module, "is_qwen3_cuda_available", lambda: False)
+    monkeypatch.setattr(tray_module, "is_windows", lambda: True)
     monkeypatch.setattr(app, "_build_microphone_menu", lambda: tray_module.Menu())
     monkeypatch.setattr(app, "refresh_menu", lambda: None)
     monkeypatch.setattr(app, "_update_icon", lambda: None)
     monkeypatch.setattr(app, "_update_title", lambda: None)
+    return app, calls
 
-    engine_items = app._build_menu().items[2].submenu.items
-    crisp = next(item for item in engine_items if item.text == "CrispASR")
-    legacy = next(item for item in engine_items if item.text == "Qwen3-ASR (Transformers)")
-    qwen = next(item for item in crisp.submenu.items if item.text == "Qwen3 1.7B Q8")
-    gpu, cpu = qwen.submenu.items
 
-    assert crisp.visible
-    assert gpu.enabled
-    assert not cpu.enabled and "未導入" in cpu.text
-    assert all(not item.enabled for item in legacy.submenu.items)
-    gpu(None)
+def _engine_items(app):
+    return app._build_menu().items[2].submenu.items
 
-    assert calls == [("crispasr", profile, "cuda")]
-    assert app._qwen3_model == previous_qwen
-    assert gpu.checked is accepted
+
+def _install_crispasr(root, device, profile):
+    from src.asr.crispasr_assets import manifest
+
+    data = manifest()
+    runtime = root / device
+    executable = runtime / data["runtimes"][device]["asset"].removesuffix(".zip") / "crispasr.exe"
+    executable.parent.mkdir(parents=True)
+    executable.write_bytes(b"not executed")
+    (runtime / "receipt.json").write_text("{}", encoding="utf-8")
+    models = root / "models"
+    models.mkdir(exist_ok=True)
+    (models / data["models"][profile]["file"]).write_bytes(b"not loaded")
+
+
+def test_engine_menu_is_grouped_by_model(monkeypatch, tmp_path):
+    app, _ = _engine_menu_app(monkeypatch, tmp_path, initial_engine="whisper")
+    listed = {
+        item.text: [target.text.removesuffix("（未導入）") for target in item.submenu.items if target.visible]
+        for item in _engine_items(app)
+    }
+    assert listed == {
+        "Cohere Nano": ["GPU (CUDA)", "CPU"],
+        "Cohere 2B": ["GPU (CUDA)"],
+        "Whisper": ["GPU (CUDA)", "CPU"],
+        "Haas-ja": ["CPU"],
+    }
+
+
+def test_crispasr_menu_targets_are_allowed_by_the_manifest():
+    from src.asr.crispasr_assets import profile_devices, profile_spec
+    from src.tray import _CRISPASR_MENU
+
+    for _, targets in _CRISPASR_MENU:
+        for device, profile in targets:
+            assert device in profile_devices(profile_spec(profile))
+
+
+@pytest.mark.parametrize("accepted", [True, False])
+@pytest.mark.parametrize(("device", "profile", "label"), [
+    ("cuda", "cohere2-nano-q8", "GPU (CUDA)"),
+    ("cpu", "cohere2-nano-q4k", "CPU"),
+])
+def test_cohere_nano_menu_picks_the_precision_for_the_target(
+    monkeypatch, tmp_path, accepted, device, profile, label
+):
+    _install_crispasr(tmp_path, device, profile)
+    app, calls = _engine_menu_app(monkeypatch, tmp_path, accepted)
+    nano = next(item for item in _engine_items(app) if item.text == "Cohere Nano")
+    chosen = next(item for item in nano.submenu.items if item.text == label)
+    other = next(item for item in nano.submenu.items if item is not chosen)
+
+    assert chosen.enabled
+    assert not other.enabled and "未導入" in other.text
+    chosen(None)
+
+    assert calls == [("crispasr", profile, device)]
+    assert chosen.checked is accepted
     if accepted:
-        assert app._crispasr_model == profile
-        assert app._engine_label() == "CrispASR Qwen3 1.7B Q8 / GPU (CUDA)"
+        assert app._engine_label() == f"Cohere Nano / {label}"
+        assert not app._is_unlisted_selection()
     else:
         assert app._engine == "whisper"
-        assert app._crispasr_model == "parakeet-ja-0.6b-q8"
 
 
-def test_crispasr_cohere_menu_offers_gpu_only(monkeypatch, tmp_path):
+@pytest.mark.parametrize(("initial", "label"), [
+    ({"initial_engine": "reazon-k2", "initial_device": "cpu"}, "Reazon K2 / CPU"),
+    (
+        {"initial_engine": "crispasr", "initial_device": "cpu", "initial_crispasr_model": "parakeet-ja-0.6b-q8"},
+        "CrispASR Parakeet JA 0.6B Q8 / CPU",
+    ),
+])
+def test_engine_menu_shows_a_selection_made_in_settings(monkeypatch, tmp_path, initial, label):
+    app, _ = _engine_menu_app(monkeypatch, tmp_path, **initial)
+    current = _engine_items(app)[-1]
+    assert current.text == f"{label}（設定で選択中）"
+    assert current.checked and not current.enabled
+
+
+def test_crispasr_models_stay_hidden_on_mac(monkeypatch):
     import src.tray as tray_module
 
-    app = tray_module.TrayApp(
-        on_set_language=lambda language: True,
-        on_set_engine=lambda *selection: True,
-        on_quit=lambda: None,
-        initial_crispasr_root=str(tmp_path),
-    )
-    monkeypatch.setattr(tray_module.sys, "platform", "win32")
-    monkeypatch.setattr(tray_module, "is_mac", lambda: False)
-    monkeypatch.setattr(app, "_build_microphone_menu", lambda: tray_module.Menu())
-    menu = app._build_crispasr_menu()
-    cohere = next(item for item in menu.items if item.text == "Cohere Transcribe 2 (2B) Q8")
-    texts = [item.text for item in cohere.submenu.items]
-    assert len(texts) == 1 and texts[0].startswith("GPU (CUDA)")
-
-
-def test_crispasr_tray_menu_stays_hidden_on_mac(monkeypatch):
-    import src.tray as tray_module
-
-    app = tray_module.TrayApp(
-        on_set_language=lambda language: True,
-        on_set_engine=lambda *selection: True,
-        on_quit=lambda: None,
-    )
+    app, _ = _engine_menu_app(monkeypatch)
     monkeypatch.setattr(tray_module, "is_mac", lambda: True)
-    monkeypatch.setattr(app, "_build_microphone_menu", lambda: tray_module.Menu())
-    engines = app._build_menu().items[2].submenu.items
-    crisp = next(item for item in engines if item.text == "CrispASR")
-
-    assert not crisp.visible
-    assert not crisp.submenu.items
+    monkeypatch.setattr(tray_module, "is_windows", lambda: False)
+    items = _engine_items(app)
+    assert [item.text for item in items if item.visible] == ["Whisper"]
+    assert next(t for t in items[0].submenu.items if t.text == "MLX").visible

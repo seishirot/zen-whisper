@@ -60,14 +60,14 @@ tools/downloads/crispasr-v0.8.59/<selected-runtime>.zip
 
 ## Select and switch back
 
-For a direct tray switch, choose **エンジン → CrispASR → Qwen3 1.7B Q8
-(or another model) → GPU (CUDA) / CPU**. The current engine label includes the
-selected CrispASR model. Entries marked 未導入 need explicit setup for that
-runtime and model. The separate **Qwen3-ASR (Transformers)** menu controls the
-older Transformers engine; its availability does not control CrispASR Qwen.
-Changing CrispASR profiles resets its decoder to auto and preserves the
-Transformers model setting. The same profile's device switch preserves its
-decoder selection.
+For a direct tray switch, choose **エンジン → Cohere Nano → GPU (CUDA) / CPU**
+or **エンジン → Cohere 2B → GPU (CUDA)**. The tray lists models by name and
+picks the profile for the target: Cohere Nano uses Q8 on CUDA and Q4_K on CPU.
+Entries marked 未導入 need explicit setup for that runtime and model. Parakeet
+and Qwen profiles are not in the tray; select them in the settings window or
+`config.toml`, and the tray then shows the active one as the current selection.
+Changing CrispASR profiles from the tray resets the decoder to auto and
+preserves the Transformers model setting.
 
 In the Windows tray, open **設定 → 認識**, select `crispasr`, and explicitly
 choose `cpu` or `cuda` in the common execution-target field. In the CrispASR
@@ -117,16 +117,22 @@ Hugging Face revision, size, hash, source checkpoint and license in
 | `qwen3-0.6b-q8` | 1.007 | `qwen3` | auto=greedy | ja, en |
 | `parakeet-ctc-ja-1.1b-q8` | 1.137 | `fastconformer-ctc` | auto=CTC | ja |
 | `cohere2-2b-q8` | 2.314 | `cohere_v2` (CUDA only) | auto=greedy | ja, en |
+| `cohere2-nano-q8` | 0.504 | `cohere_v2` (CUDA only) | auto=greedy | ja, en |
+| `cohere2-nano-q4k` | 0.284 | `cohere_v2` (CPU only) | auto=greedy | ja, en |
 
 `cohere2-2b-q8` is Cohere Transcribe 2 (2B, Apache-2.0) converted by
 CrispStrobe. It is offered for CUDA only (the 48-layer encoder runs at about
-real time on CPU). The model splits long audio
-itself in 35-second windows, so the adapter sends no fixed `chunk_seconds`.
+real time on CPU). Cohere Transcribe 2 Nano (450M, Apache-2.0) is offered as Q8 for
+CUDA and Q4_K for CPU. These models split long audio themselves in 35-second
+windows, so the adapter sends no fixed `chunk_seconds`. They return an empty
+transcript for noise without speech; the adapter treats that as a valid result.
 Transcript mode stays at the upstream default `verbatim`; hotwords are not
-used. Set it up explicitly:
+used. Set them up explicitly:
 
 ```powershell
 mise exec -- uv run --no-sync python tools/setup_crispasr.py --runtime cuda --model cohere2-2b-q8
+mise exec -- uv run --no-sync python tools/setup_crispasr.py --runtime cuda --model cohere2-nano-q8
+mise exec -- uv run --no-sync python tools/setup_crispasr.py --runtime cpu --model cohere2-nano-q4k
 ```
 
 The 0.6B Japanese Parakeet checkpoint is NVIDIA's
@@ -221,8 +227,9 @@ selection is saved.
 CrispASR checks current free dedicated VRAM before creating its native process.
 The conservative free-memory budgets include inference buffers and headroom:
 Qwen 1.7B Q8 7 GiB, F16 12 GiB, Qwen 0.6B Q8 3.5 GiB, Parakeet 0.6B Q8 2 GiB /
-F16 3 GiB, Parakeet 1.1B Q8 4 GiB (set on v0.8.32), and Cohere 2B Q8 4.5 GiB
-(about 2.9 GiB sampled on v0.8.59). These budgets are
+F16 3 GiB, Parakeet 1.1B Q8 4 GiB (set on v0.8.32), Cohere 2B Q8 4.5 GiB
+(about 2.9 GiB sampled on v0.8.59), and Cohere Nano Q8 2 GiB (1.0-1.2 GiB
+sampled). These budgets are
 conservative implementation estimates, not universal model requirements. They
 do not reserve VRAM against other applications or
 prove that every input will fit. Other backends use their native allocation

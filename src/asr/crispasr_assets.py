@@ -20,6 +20,13 @@ def installation_root(configured: str) -> Path:
     return (path if path.is_absolute() else ROOT / path).resolve()
 
 
+def placed_profiles(root: Path) -> tuple[str, ...]:
+    """Profiles whose model file is present; all of them if none is."""
+    models = manifest()["models"]
+    placed = tuple(name for name, spec in models.items() if (root / "models" / spec["file"]).is_file())
+    return placed or tuple(models)
+
+
 def profile_label(profile: str) -> str:
     return manifest()["models"].get(profile, {}).get("label", profile)
 

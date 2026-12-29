@@ -58,10 +58,13 @@ hotkey.py → sounds.py(開始音) → recorder.py(録音+VAD) → sounds.py(停
 ## ASR エンジンと性能（調査メモ 2026-05 / CPU拡張 2026-06 / Qwen native移行 2026-07）
 
 エンジンは `whisper`（既定）, `reazon-k2`, `haas-ja`, `qwen3-asr`, `crispasr`。トレイメニューは
-Whisper (GPU, CPU, MLX) / Reazon K2 / Haas-ja (CPU) / CrispASR / Qwen3-ASR (1.7B, 0.6B) の階層。
+モデル名で並べ、Cohere Nano (GPU, CPU) / Cohere 2B (GPU) / Whisper (GPU, CPU、macOSはMLX) /
+Haas-ja (CPU) だけを出す。実行ランタイム名と量子化は見せず、Cohere NanoはGPUでQ8、CPUでQ4_Kを選ぶ。
+Reazon K2・Qwen3-ASR・Parakeetは設定画面か `config.toml` で選び、選択中だけトレイに現在値として表示する。
 CrispASR runtimeはv0.8.59固定（既定配置 `tools/bin/crispasr/v0.8.59`）。
-`cohere2-2b-q8`（Cohere Transcribe 2）はmanifestの`devices`でCUDA専用とし、
-cohere_v2は内部35秒分割のため`chunk_seconds`を送らない。
+`cohere2-2b-q8`と`cohere2-nano-q8`（Cohere Transcribe 2）はmanifestの`devices`でCUDA専用、
+`cohere2-nano-q4k`はCPU専用とする。cohere_v2は内部35秒分割のため`chunk_seconds`を送らず、
+音声のないノイズへの空の結果は失敗ではなく空文字として扱う。
 macOSネイティブ版は MLX Whisper / MLX Qwen3-ASR / Haas-ja (CPU) を選べる。
 
 - 自動エンジン選択はUX上採用しない。ユーザーがトレイメニューでモデル/実行先を明示的に選ぶ。
@@ -87,7 +90,7 @@ macOSネイティブ版は MLX Whisper / MLX Qwen3-ASR / Haas-ja (CPU) を選べ
 - Torch が壊れている環境では、PyTorch が存在するだけで CTranslate2/faster-whisper CPU も巻き添えで失敗し得る。通常環境では Torch を入れず、Qwen3 extra のみに閉じ込める。
 - `cuda` は faster-whisper CUDA DLL、`qwen3-cuda` はCUDA PyTorch +
   native Transformers、`qwen3` はCPU PyTorch実験用として分離する。
-- トレイの Qwen3-ASR 項目は CUDA 向け。CPU で Qwen3 を試す場合は
+- Qwen3-ASR はトレイに出さず、設定画面か `config.toml` で選ぶ。CPU で試す場合は
   `uv sync --locked --extra qwen3` を導入し、設定画面または `config.toml` で
   `device="cpu"` を選ぶ実験経路として扱う。
 

@@ -1205,12 +1205,23 @@ class SettingsWindow:
 
             crisp = self._section(tab, "CrispASR（Windows専用・既定OFF）")
             self._entry_row(crisp, 0, "配置先", "recognition.crispasr_root", help_text=f"空欄: tools/bin/crispasr/v{manifest()['version']}。setupで配置したフォルダ")
-            self._combo_row(crisp, 1, "モデル", "recognition.crispasr_model", tuple(manifest()["models"]))
+            self._widgets["recognition.crispasr_model"] = self._combo_row(
+                crisp, 1, "モデル", "recognition.crispasr_model", tuple(manifest()["models"]),
+                help_text="配置済みのモデルだけを表示",
+            )
             self._combo_row(crisp, 2, "Decoder", "recognition.crispasr_decoder", ("auto", "tdt", "ctc"))
 
             self._entry_row(crisp, 4, "認識期限 (秒)", "recognition.crispasr_timeout_sec")
             self._entry_row(crisp, 5, "最大生成トークン", "recognition.crispasr_max_tokens")
             ttk.Label(crisp, text="実行先は共通欄のcpu / cudaを選択。文脈・hotwordsは認識に反映されません。", foreground="#666666").grid(row=6, column=0, columnspan=3, sticky="w", pady=(8, 0))
+
+    def _refresh_crispasr_choices(self, cfg: AppConfig) -> None:
+        combo = self._widgets.get("recognition.crispasr_model")
+        if combo is None:
+            return
+        from src.asr.crispasr_assets import installation_root, placed_profiles
+
+        combo.configure(values=placed_profiles(installation_root(cfg.recognition.crispasr_root)))
 
     def _refresh_gpu_choices(self, cfg: AppConfig | None = None) -> None:
         from src.gpu import GPUSelectionError, list_nvidia_gpus
@@ -2183,6 +2194,7 @@ class SettingsWindow:
             return
         self._snapshot = snapshot
         self._load_config_variables(snapshot.config)
+        self._refresh_crispasr_choices(snapshot.config)
         self._refresh_profile_choices(snapshot)
         self._refresh_postprocessor_choices(snapshot)
         self._config_form_baseline = self._capture_config_form_state()

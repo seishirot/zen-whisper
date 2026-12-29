@@ -120,7 +120,7 @@ verifies its weights against the repository's SHA-256 manifest. Built-in
 Whisper, Reazon, and Qwen model IDs are immutable in the same way on Windows and
 macOS, and remote-code loading is disabled for the Transformers path.
 
-For the optional Windows CrispASR backend (CPU/CUDA Parakeet and Qwen3), see
+For the optional Windows CrispASR backend (CPU/CUDA Cohere Transcribe 2, Parakeet and Qwen3), see
 [explicit setup, selection, rollback and local validation](tools/CRISPASR.md).
 It is off by default, uses separately pinned native artifacts, and adds no
 Python dependencies or automatic model download on startup.
@@ -237,8 +237,9 @@ Use the Windows tray icon or macOS menu bar item to:
 - Switch transcription language
 - Select microphone input, or refresh the microphone list after devices change
 - Select ASR engine/model. The Windows parent items show the current language,
-  engine, and device directly. Windows Python supports
-  Whisper/Reazon K2/Qwen3-ASR entries; macOS native supports MLX Whisper,
+  engine, and device directly. Windows Python lists Cohere Nano, Cohere 2B,
+  Whisper, and Haas-ja by model name. Reazon K2, Qwen3-ASR, and Parakeet are
+  selected in `設定...` or `config.toml`. macOS native supports MLX Whisper,
   MLX Qwen3-ASR, and Haas-ja (CPU) entries.
 - Open `Settings…` to edit the native macOS app settings in one window. The
   existing menu items remain available for quick changes and stay synchronized
@@ -296,7 +297,7 @@ backend.
 
 - `engine = "whisper"` is the default. Select the engine and device explicitly from the Windows tray.
 - `engine = "whisper"` uses faster-whisper on Windows. When the resolved device is CPU, ZenWhisper forces `compute_type = "int8"` and passes `cpu_threads`.
-- `device = "cuda"` is the Windows default for the Python CLI. Select `Whisper > CPU (int8)` when you want the CPU Whisper path.
+- `device = "cuda"` is the Windows default for the Python CLI. Select `Whisper > CPU` when you want the CPU Whisper path.
 - `engine = "reazon-k2"` uses the fast Japanese CPU backend without PyTorch.
   Its default precision is `int8-fp32`; `int8` and `fp32` remain available for
   explicit comparison. `reazon_inference_threads = 4` is the validated Windows
@@ -321,16 +322,16 @@ backend.
   settings window or `config.toml`.
 
 The Windows tray intentionally does not include an automatic ASR fallback mode.
-Unavailable backends such as Reazon K2 without the optional extra or CUDA
-without a visible GPU are disabled in the menu.
+Models that are not installed, and CUDA targets without a visible GPU, are
+disabled in the menu.
 
 ### macOS Native Recognition Model Menu
 
 The macOS native app uses MLX models plus the ONNX Runtime Haas-ja model and
 stores its selection in macOS app settings instead of `config.toml`. Choose
 `Recognition Model` from the menu bar item to select MLX Whisper, MLX Qwen3-ASR,
-or Haas-ja (CPU). It intentionally does not include the Windows/Python CUDA,
-Reazon K2, or CrispASR menu entries.
+or Haas-ja (CPU). It intentionally does not include the Windows/Python CUDA
+or Cohere menu entries.
 
 Haas-ja on macOS is Japanese only and uses the same pinned
 `kizuna-intelligence/Haas-ja-v1.0-OneCompression-ONNX` snapshot as Windows,
@@ -665,10 +666,10 @@ To use custom start/stop sounds instead of generated tones:
 
 ### Windows
 
-- **CPU-only install**: plain `uv sync --locked` does not install PyTorch, Transformers, or CUDA DLL packages. Select `Whisper > CPU (int8)` or set `device = "cpu"` for faster-whisper CPU, or install `uv sync --locked --extra reazon` for the Torch-free Reazon K2 backend. Qwen dependencies stay inside the `qwen3` extras.
+- **CPU-only install**: plain `uv sync --locked` does not install PyTorch, Transformers, or CUDA DLL packages. Select `Whisper > CPU` or set `device = "cpu"` for faster-whisper CPU, or install `uv sync --locked --extra reazon` for the Torch-free Reazon K2 backend. Qwen dependencies stay inside the `qwen3` extras.
 - **Torch DLL errors (`WinError 1114`)**: plain `uv sync --locked` should remove PyTorch from the base environment. If you install `--extra qwen3` or `--extra qwen3-cuda`, a broken PyTorch install can also break faster-whisper because CTranslate2 imports PyTorch when it is present.
 - **CUDA errors**: use `uv sync --locked --extra cuda` for faster-whisper CUDA or `uv sync --locked --extra qwen3-cuda` for Qwen3-ASR CUDA. Ensure the NVIDIA driver is current and confirm `torch.cuda.is_available()` for the Qwen path.
-- **Reazon K2 is disabled**: run `uv sync --locked --extra reazon`, then restart ZenWhisper. The Windows/Python tray menu disables Reazon when the optional extra is unavailable.
+- **Reazon K2 is disabled**: run `uv sync --locked --extra reazon`, then restart ZenWhisper. Reazon is selected in the settings window or `config.toml`, not in the tray menu.
 - **ONNX Runtime API mismatch with Reazon**: use the locked dependencies from this repo. In particular, do not upgrade `sherpa-onnx` independently unless the Reazon path is re-tested on Windows.
 - **No audio input**: Check that your microphone is set as the default recording device, or select it from the tray `マイク` menu.
 - **NVIDIA Broadcast is not being used**: Select `マイク (NVIDIA Broadcast)` from the Windows/Python tray menu, then check the next recording start line in `zen-whisper.log` for the actual device name and host API.

@@ -17,10 +17,7 @@ from src.audio_devices import (
 )
 from src.asr.crispasr_assets import (
     installation_root,
-    manifest as crispasr_manifest,
-    profile_devices as crispasr_profile_devices,
     profile_label as crispasr_profile_label,
-    profile_spec as crispasr_profile_spec,
     resolve_installation,
 )
 from src.config import (
@@ -32,7 +29,6 @@ from src.config import (
     POSTPROCESSOR_DICTIONARY,
     POSTPROCESSOR_OFF,
     QWEN3_MODEL_LARGE,
-    QWEN3_MODEL_SMALL,
     AppConfig,
     FeedbackConfig,
     qwen3_model_label,
@@ -47,14 +43,21 @@ from src.profiles import Profile
 from src.startup import is_registered, toggle as toggle_startup
 from src.transcriber import (
     is_haas_available,
-    is_qwen3_cuda_available,
-    is_reazon_k2_available,
     is_whisper_cuda_available,
 )
 
 logger = logging.getLogger(__name__)
 
 _ICON_SIZE = 64
+
+# Tray entries served by the CrispASR runtime, named by model: (label, targets).
+# Each target is (device, profile); the precision follows from the target.
+# Profiles and engines left out here stay usable through config.toml/Settings.
+_CRISPASR_MENU = (
+    ("Cohere Nano", (("cuda", "cohere2-nano-q8"), ("cpu", "cohere2-nano-q4k"))),
+    ("Cohere 2B", (("cuda", "cohere2-2b-q8"),)),
+)
+_MENU_ENGINES = frozenset({ENGINE_WHISPER, ENGINE_HAAS})
 
 
 class TrayState(Enum):
@@ -224,7 +227,13 @@ class TrayApp:
         elif self._engine == ENGINE_HAAS:
             engine = "Haas-ja"
         elif self._engine == ENGINE_CRISPASR:
-            engine = f"CrispASR {crispasr_profile_label(self._crispasr_model)}"
+            engine = next(
+                (
+                    label for label, targets in _CRISPASR_MENU
+                    if (self._device, self._crispasr_model) in targets
+                ),
+                f"CrispASR {crispasr_profile_label(self._crispasr_model)}",
+            )
         elif self._engine == ENGINE_QWEN3_ASR:
             model = qwen3_model_label(self._qwen3_model)
             engine = f"Qwen3-ASR {model}"
@@ -379,38 +388,89 @@ class TrayApp:
         except (ValueError, OSError, TypeError):
             return False
 
-    def _build_crispasr_menu(self) -> Menu:
-        if is_mac() or sys.platform != "win32":
-            return Menu()
-        models = []
-        for profile in crispasr_manifest()["models"]:
-            targets = []
-            devices = crispasr_profile_devices(crispasr_profile_spec(profile))
-            for device, label in (("cuda", "GPU (CUDA)"), ("cpu", "CPU")):
-                if device not in devices:
-                    continue  # e.g. the 2B Cohere profile is CUDA-only
+    def _crispasr_items(self) -> list[MenuItem]:
+        """One entry per model, with its execution targets below it."""
+        if not is_windows():
+            return []
+        items = []
+        for name, targets in _CRISPASR_MENU:
+            entries = []
+            for device, profile in targets:
+                label = "GPU (CUDA)" if device == "cuda" else "CPU"
                 installed = self._crispasr_installed(profile, device)
-                targets.append(MenuItem(
+                entries.append(MenuItem(
                     label if installed else f"{label}（未導入）",
                     self._set_engine(ENGINE_CRISPASR, profile, device=device),
                     checked=self._is_engine(ENGINE_CRISPASR, profile, device=device),
                     radio=True,
                     enabled=installed,
                 ))
-            models.append(MenuItem(crispasr_profile_label(profile), Menu(*targets)))
-        return Menu(
-            *models,
-            Menu.SEPARATOR,
-            MenuItem("モデル配置・Decoderの設定...", self._open_settings),
-        )
+            items.append(MenuItem(name, Menu(*entries)))
+        return items
 
-    def _is_qwen3_enabled(self, item: MenuItem) -> bool:
-        """Qwen3-ASR メニュー項目が有効かどうかを返す。"""
-        return is_qwen3_cuda_available() and not is_mac()
+    def _is_unlisted_selection(self) -> bool:
+        """True when the active engine or model has no entry of its own."""
+        if self._engine == ENGINE_CRISPASR:
+            return not any(
+                (self._device, self._crispasr_model) in targets
+                for _, targets in _CRISPASR_MENU
+            )
+        return self._engine not in _MENU_ENGINES
 
-    def _is_reazon_enabled(self, item: MenuItem) -> bool:
-        """ReazonSpeech K2 メニュー項目が有効かどうかを返す。"""
-        return is_reazon_k2_available() and not is_mac()
+    def _build_engine_menu(self) -> Menu:
+        items = self._crispasr_items()
+        items += [
+            MenuItem(
+                "Whisper",
+                Menu(
+                    MenuItem(
+                        "GPU (CUDA)",
+                        self._set_engine(ENGINE_WHISPER, device="cuda"),
+                        checked=self._is_engine(ENGINE_WHISPER, device="cuda"),
+                        radio=True,
+                        enabled=self._is_whisper_cuda_enabled,
+                    ),
+                    MenuItem(
+                        "CPU",
+                        self._set_engine(ENGINE_WHISPER, device="cpu"),
+                        checked=self._is_engine(ENGINE_WHISPER, device="cpu"),
+                        radio=True,
+                        enabled=self._is_whisper_cpu_enabled,
+                    ),
+                    MenuItem(
+                        "MLX",
+                        self._set_engine(ENGINE_WHISPER, device="mlx"),
+                        checked=self._is_engine(ENGINE_WHISPER, device="mlx"),
+                        radio=True,
+                        visible=self._is_whisper_mlx_enabled,
+                    ),
+                ),
+            ),
+            MenuItem(
+                "Haas-ja",
+                Menu(MenuItem(
+                    "CPU",
+                    self._set_engine(ENGINE_HAAS, device="cpu"),
+                    checked=self._is_engine(ENGINE_HAAS),
+                    radio=True,
+                    enabled=self._is_haas_enabled,
+                )),
+                visible=lambda item: is_windows(),
+            ),
+        ]
+        if self._is_unlisted_selection():
+            # Chosen in Settings or config.toml; shown so the selection is visible.
+            items += [
+                Menu.SEPARATOR,
+                MenuItem(
+                    f"{self._engine_label()}（設定で選択中）",
+                    None,
+                    checked=lambda item: True,
+                    radio=True,
+                    enabled=False,
+                ),
+            ]
+        return Menu(*items)
 
     def _is_haas_enabled(self, item: MenuItem) -> bool:
         """Haas-ja メニュー項目が有効かどうかを返す。"""
@@ -671,89 +731,7 @@ class TrayApp:
             MenuItem("マイク", self._build_microphone_menu()),
             MenuItem(
                 f"エンジン: {self._engine_label()}",
-                Menu(
-                    MenuItem(
-                        "Whisper",
-                        Menu(
-                            MenuItem(
-                                "GPU (CUDA)",
-                                self._set_engine(ENGINE_WHISPER, device="cuda"),
-                                checked=self._is_engine(ENGINE_WHISPER, device="cuda"),
-                                radio=True,
-                                enabled=self._is_whisper_cuda_enabled,
-                            ),
-                            MenuItem(
-                                "CPU (int8)",
-                                self._set_engine(ENGINE_WHISPER, device="cpu"),
-                                checked=self._is_engine(ENGINE_WHISPER, device="cpu"),
-                                radio=True,
-                                enabled=self._is_whisper_cpu_enabled,
-                            ),
-                            MenuItem(
-                                "MLX",
-                                self._set_engine(ENGINE_WHISPER, device="mlx"),
-                                checked=self._is_engine(ENGINE_WHISPER, device="mlx"),
-                                radio=True,
-                                enabled=self._is_whisper_mlx_enabled,
-                            ),
-                        ),
-                    ),
-                    MenuItem(
-                        "Reazon K2",
-                        self._set_engine(ENGINE_REAZON_K2, device="cpu"),
-                        checked=self._is_engine(ENGINE_REAZON_K2),
-                        radio=True,
-                        enabled=self._is_reazon_enabled,
-                    ),
-                    MenuItem(
-                        "Haas-ja (CPU)",
-                        self._set_engine(ENGINE_HAAS, device="cpu"),
-                        checked=self._is_engine(ENGINE_HAAS),
-                        radio=True,
-                        enabled=self._is_haas_enabled,
-                        visible=lambda item: is_windows(),
-                    ),
-                    MenuItem(
-                        "CrispASR",
-                        self._build_crispasr_menu(),
-                        visible=lambda item: not is_mac() and sys.platform == "win32",
-                    ),
-                    MenuItem(
-                        "Qwen3-ASR (Transformers)",
-                        Menu(
-                            MenuItem(
-                                "1.7B",
-                                self._set_engine(
-                                    ENGINE_QWEN3_ASR,
-                                    QWEN3_MODEL_LARGE,
-                                    device="cuda",
-                                ),
-                                checked=self._is_engine(
-                                    ENGINE_QWEN3_ASR,
-                                    QWEN3_MODEL_LARGE,
-                                    device="cuda",
-                                ),
-                                radio=True,
-                                enabled=self._is_qwen3_enabled,
-                            ),
-                            MenuItem(
-                                "0.6B",
-                                self._set_engine(
-                                    ENGINE_QWEN3_ASR,
-                                    QWEN3_MODEL_SMALL,
-                                    device="cuda",
-                                ),
-                                checked=self._is_engine(
-                                    ENGINE_QWEN3_ASR,
-                                    QWEN3_MODEL_SMALL,
-                                    device="cuda",
-                                ),
-                                radio=True,
-                                enabled=self._is_qwen3_enabled,
-                            ),
-                        ),
-                    ),
-                ),
+                self._build_engine_menu(),
             ),
             MenuItem(
                 f"GPU: {getattr(self, '_gpu_display', '未指定')}", gpu_menu,
