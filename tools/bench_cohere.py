@@ -155,7 +155,7 @@ def run(args) -> int:
     output = local_output(args.output)
     if (output / "summary.json").exists():
         raise ValueError("Choose a new output directory")
-    manifest = json.loads(EVAL_MANIFEST.read_text(encoding="utf-8"))
+    manifest = json.loads(args.eval_manifest.read_text(encoding="utf-8"))
     profile = manifest["models"][args.model]
     plan = json.loads(args.manifest.read_text(encoding="utf-8"))
     selected = set(plan["selections"][args.selection]) if args.selection != "full" else None
@@ -257,7 +257,7 @@ def run(args) -> int:
     if missing or any(row["status"] != "ok" for row in rows):
         result["non_ok_rows"] = sum(row["status"] != "ok" for row in rows)
     result.update(rows=rows, manifest_sha256=digest(args.manifest), runner_sha256=digest(Path(__file__)),
-                  eval_manifest_sha256=digest(EVAL_MANIFEST), lenient_terms=lenient_terms_evidence(terms_path, terms),
+                  eval_manifest_sha256=digest(args.eval_manifest), lenient_terms=lenient_terms_evidence(terms_path, terms),
                   receipt_build_info=receipt.get("build_info", "")[:500],
                   environment={"python": sys.version, "platform": platform.platform(), "cpu": platform.processor()},
                   aggregates={c: summarize([r for r in rows if r["corpus"] == c]) for c in sorted({r["corpus"] for r in rows})})
@@ -272,7 +272,10 @@ def run(args) -> int:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    manifest = json.loads(EVAL_MANIFEST.read_text(encoding="utf-8"))
+    parser.add_argument("--eval-manifest", type=Path, default=EVAL_MANIFEST,
+                        help="pinned CrispASR release and models (default: the tracked evaluation manifest)")
+    known, _ = parser.parse_known_args([a for a in sys.argv[1:] if a not in ("-h", "--help")])
+    manifest = json.loads(known.eval_manifest.read_text(encoding="utf-8"))
     parser.add_argument("--manifest", type=Path, required=True, help="frozen corpus from bench_asr_compare.py freeze")
     parser.add_argument("--model", choices=manifest["models"], required=True)
     parser.add_argument("--device", choices=("cpu", "cuda"), default="cuda")
