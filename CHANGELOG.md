@@ -9,6 +9,24 @@ The version is `[project].version` in `pyproject.toml`; releases are tagged
 
 ## [Unreleased]
 
+### Added
+
+- Cohere Transcribe 2 Nano through the optional Windows CrispASR runtime
+  (Q8 on CUDA, Q4_K on CPU).
+
+### Changed
+
+- The Windows tray lists engines by model name: Cohere Nano, Cohere 2B, Whisper
+  and Haas-ja. Reazon K2, Qwen3-ASR and Parakeet are selected in the settings
+  window or `config.toml`.
+
+### Security
+
+- Update Transformers to 5.25.1 in the Qwen extras and the macOS backend lock
+  for GHSA-p9cj-vqc4-6qf6, which requires huggingface-hub 2.x.
+- Accept Pillow advisory GHSA-rr9w-vmjp-9cg9 until a fixed release exists;
+  ZenWhisper does not use the affected ImageMath functions.
+
 ## [1.2.1] - 2026-12-06
 
 ### Security

@@ -54,7 +54,7 @@ haas_inference_threads = 4
 haas_chunk_sec = 28.0
 # Qwen3-ASR model name (tray path requires: uv sync --locked --extra qwen3-cuda)
 # Use uv sync --locked --extra qwen3 only for manual CPU config experiments with device = "cpu".
-# Windows native Transformers 5.14 + CUDA で末尾が "-hf" のモデルを使用します。
+# Windows native Transformers 5.25 + CUDA で末尾が "-hf" のモデルを使用します。
 # 旧 qwen-asr 用の "-hf" なしモデルIDは自動変換せず、選び直しを要求します。
 # "Qwen/Qwen3-ASR-1.7B-hf" - 大規模・既定
 # "Qwen/Qwen3-ASR-0.6B-hf" - 軽量（速度は音声や出力長に依存）

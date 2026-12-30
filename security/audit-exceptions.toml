@@ -2,4 +2,14 @@ schema_version = 1
 
 # Time-bounded advisory exceptions. Keep in sync with [tool.uv.audit] in
 # pyproject.toml; tests/test_supply_chain_policy.py checks owner, reason and expiry.
-exceptions = []
+
+[[exceptions]]
+id = "GHSA-rr9w-vmjp-9cg9"
+package = "pillow"
+locked_versions = ["13.0.0"]
+profiles = ["windows-python", "macos-python"]
+disposition = "ignore_until_fixed"
+reason = "ImageMath integer division and modulo can crash on a crafted mode-I image. ZenWhisper never uses ImageMath and opens no image files; Pillow only draws the tray icon. The advisory lists no fixed release."
+owner = "@seishirot"
+expires = 2027-03-31
+fix_available = false

@@ -27,7 +27,7 @@ dependencies = [
     "scipy>=1.11",
     "soundfile>=0.12",
     "tomli-w>=1.0.0",
-    "huggingface-hub>=1.21,<2",
+    "huggingface-hub>=2.4,<3",
     # VAD and Reazon use the validated sherpa-onnx pair.
     "sherpa-onnx==1.13.1",
     "sherpa-onnx-core==1.13.1",
@@ -42,11 +42,11 @@ dependencies = [
 
 [project.optional-dependencies]
 qwen3 = [
-    "transformers>=5.14.1,<5.15",
+    "transformers>=5.25.1,<5.26",
     "torch>=2.13,<2.14",
 ]
 qwen3-cuda = [
-    "transformers>=5.14.1,<5.15",
+    "transformers>=5.25.1,<5.26",
     "torch>=2.13,<2.14",
 ]
 cuda = [
@@ -109,6 +109,7 @@ constraint-dependencies = [
     "pygments>=2.20.0",
     "requests>=2.33.0",
     "setuptools>=84.1.0",
+    "transformers>=5.25.0",
     "urllib3>=2.8.0",
 ]
 build-constraint-dependencies = ["hatchling==1.31.0"]
@@ -121,9 +122,9 @@ conflicts = [
 
 [tool.uv.audit]
 malware-check = true
-# Advisory exceptions (none currently). PyTorch is used only by the optional
-# Qwen extras and the root macOS mlx-whisper path. Exceptions are
-# metadata-checked (including expiry) by tests/test_supply_chain_policy.py.
+# Advisory exceptions. Reasons and expiry dates are in
+# security/audit-exceptions.toml and checked by tests/test_supply_chain_policy.py.
+ignore-until-fixed = ["GHSA-rr9w-vmjp-9cg9"]
 
 [[tool.uv.index]]
 name = "pytorch-cu126"

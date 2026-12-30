@@ -113,7 +113,7 @@ uv sync --locked --extra qwen3       # CPU PyTorch for settings/config experimen
 uv sync --locked --extra qwen3-cuda  # CUDA 12.6 PyTorch for the Windows tray path
 ```
 
-This installs Transformers 5.14 and uses the official `-hf` checkpoints.
+This installs Transformers 5.25 and uses the official `-hf` checkpoints.
 Recording is transcribed after it stops; WSL, Docker, and vLLM are not required.
 The first run downloads the selected model from a reviewed full commit and
 verifies its weights against the repository's SHA-256 manifest. Built-in
